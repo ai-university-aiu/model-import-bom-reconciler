@@ -1,0 +1,67 @@
+Repository: model-import-bom-reconciler - Version 3 - 2026-12-24
+
+Version 3 records the repair of the joblib hidden import gap and the new measured figures.
+
+COMPLETION
+
+Version 0.1.0 is built.
+
+The figures below were measured on one Linux computer with rustc 1.96.0.
+
+MEASURED RESULTS
+
+• cargo test, default build: 23 tests, all pass.
+
+• EMULATOR_TESTS=1 cargo test with all features: 27 tests, all pass.
+
+• Without EMULATOR_TESTS=1 the three emulator tests return at once with a skip note, so they prove nothing in that run.
+
+• Of the tests, four are property tests of 3000 random cases each, and one runs 14 byte-exact conformance cases.
+
+• The expected output of each conformance case was recorded from the program and then checked against the intended verdict.
+
+• cargo clippy on all targets, with and without all features: zero warnings.
+
+• Comment check of every Rust file: 1159 comments, zero violations of the one-comment-per-code-line rule with a Purpose clause.
+
+• Harmless joblib 1.5.2 files, never loaded, protocols 2 to 5: the four with numeric data before an object array were read, and the eight with an object array first or alone were refused.
+
+PLATFORMS
+
+• Open source, local files: tested on Linux.
+
+• Amazon: reading and writing tested against the moto emulator only.
+
+• Microsoft Azure: reading and writing tested against the blob endpoint of the Azurite emulator only.
+
+• Google Cloud: reading tested against the fake-gcs-server emulator only. Writing is untested.
+
+• No real cloud was ever contacted.
+
+• macOS and Windows: untested.
+
+KNOWN LIMITS
+
+• A joblib file is refused with exit code 3 when a plain pickle load could go on reading inside the skipped array bytes, when array data begins inside a frame, or when the array wrapper, its state or its data type is reached or changed in an unusual way.
+
+• A joblib file whose object array comes before any numeric array data, and which a plain pickle load would read differently, is refused with exit code 3; some real joblib files are of this kind.
+
+• Calls in the standard library that run code, other than those on the fixed list, are not reported, because this tool is not a safety scanner.
+
+NOT BUILT
+
+• Compressed joblib files, the old non-ZIP PyTorch format, ONNX, safetensors, GGUF and Keras files.
+
+• Code inside TorchScript archives and ZIP members not named .pkl or .pickle.
+
+• A REST service and libraries for other languages.
+
+• No release, tag or package publication was made.
+
+NOT TESTED
+
+• No real trained scikit-learn, XGBoost or PyTorch model file was tried.
+
+• Files made by Python 2 were not tried.
+
+• Very large model files were not timed.

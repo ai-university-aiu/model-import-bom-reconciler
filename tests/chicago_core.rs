@@ -220,3 +220,56 @@ fn addresses_and_deep_nesting() {
     // Require errors - Purpose: Refused
     assert!(pin_sources_parse(bom.as_bytes(), PinFormat::CycloneDx).is_err() && pin_sources_parse(lock.as_bytes(), PinFormat::Poetry).is_err());
 }
+
+// Define a function called wrapper with the bytes before the build, the bytes after it and a data type code - Purpose: Hand-make an array wrapper of one element with no alignment padding
+fn wrapper(before_build: &[u8], after_build: &[u8], code: &str) -> Vec<u8> {
+    // Start with the protocol and the wrapper instance - Purpose: The same opening joblib writes
+    let mut bytes = b"\x80\x04cjoblib.numpy_pickle\nNumpyArrayWrapper\n)\x81}(".to_vec();
+    // Add the shape and data type entries - Purpose: One element
+    bytes.extend([short_text("shape"), b"K\x01\x85".to_vec(), short_text("dtype"), b"cnumpy\ndtype\n".to_vec(), short_text(code), b"\x89\x88\x87R".to_vec()].concat());
+    // Close the dictionary, build and add what follows - Purpose: The caller chooses the rest
+    bytes.extend([before_build, b"ub", after_build].concat());
+    // Return the bytes - Purpose: Hand back the file
+    bytes
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: No file may hide an import between the joblib reading and the plain pickle reading
+fn joblib_files_cannot_hide_imports() {
+    // Write eight data bytes that a plain pickle load would read as an import - Purpose: Harmless names that are never loaded
+    let hidden = wrapper(b"", b"cevil\nx\n.", "f8");
+    // Write a build inside a frame - Purpose: joblib would go on reading the frame as opcodes
+    let framed = { let mut b = b"\x80\x04\x95\xc8\0\0\0\0\0\0\0".to_vec(); b.extend_from_slice(&wrapper(b"", b"\x00\0\0\0\0\0\0\0.", "f8")[2..]); b };
+    // Write an object array whose inner pickle means something else to a plain load - Purpose: Saved values are numbered differently
+    let memory = { let mut b = wrapper(b"", b"", "O8"); b.splice(2..2, [short_text("evil"), b"0".to_vec()].concat()); b.extend([&b"\x80\x04"[..], &short_text("numpy"), b"0h\x00", &short_text("a"), b"\x93..."].concat()); b.pop(); b };
+    // Write a wrapper made through a helper function - Purpose: The reader would not know it is a wrapper
+    let indirect = b"ccopy_reg\n_reconstructor\n(cjoblib.numpy_pickle\nNumpyArrayWrapper\nc__builtin__\nobject\nNtR.".to_vec();
+    // Write the class under another spelling - Purpose: The same class by a dotted name
+    let spelled = b"cjoblib\nnumpy_pickle.NumpyArrayWrapper\n)\x81.".to_vec();
+    // Write a text type whose state changes its element size - Purpose: joblib would skip a different length
+    let resized = wrapper(b"", b"\x00\0\0\0.", "U1");
+    // Insert the state before the dictionary is closed - Purpose: Element size four hundred instead of four
+    let resized = { let mut b = resized; let at = b.windows(4).position(|w| w == b"\x89\x88\x87R").unwrap() + 4; b.splice(at..at, b"(K\x03\x8c\x01<NNNM\x90\x01K\x04K\x00tb".to_vec()); b };
+    // Write a second shape under an escaped spelling - Purpose: A key the reader cannot decode must not be dropped
+    let escaped = wrapper(b"S'sh\\x61pe'\nK\x02\x85", b"\x00\0\0\0\0\0\0\0.", "f8");
+    // Loop block: for each crafted file, require refusal - Purpose: Fail closed
+    for (name, bytes) in [("hidden", hidden), ("framed", framed), ("memory", memory), ("indirect", indirect), ("spelled", spelled), ("resized", resized), ("escaped", escaped)] {
+        // Check the kind - Purpose: Exit code three
+        assert_eq!(model_reader_read_imports(&bytes).map(|s| s.references.len()).map_err(|e| e.kind), Err(ErrorKind::Unreadable), "{name}");
+    }
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: Once a plain load must already have stopped, a later object array cannot hide anything
+fn object_array_after_numeric_data_is_read() {
+    // Build a numeric wrapper then an object wrapper that fetches a saved value - Purpose: The order real writers often produce
+    let first = wrapper(b"", b"", "f8");
+    // Build the object wrapper with its nested pickle - Purpose: The nested pickle numbers its own saved values from zero
+    let second = [wrapper(b"", b"", "O8")[2..].to_vec(), b"\x80\x04".to_vec(), short_text("numpy"), b"0h\x00".to_vec(), short_text("a"), b"\x93.".to_vec()].concat();
+    // Join them in a list with eight data bytes after the first - Purpose: One stream
+    let bytes = [&b"\x80\x04]("[..], &first[2..], &[0; 8], &second, b"e."].concat();
+    // Require the nested import - Purpose: Read as joblib reads it
+    assert!(imports(&bytes).contains(&"numpy.a".to_string()));
+}

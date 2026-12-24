@@ -53,7 +53,7 @@ Pickle protocols 0 to 5, several pickles in a row, ZIP containers (PyTorch) with
 - It is **not a safety scanner**. A file that runs `os.system` imports only the standard library and passes.
 - It checks the declared file only, never the installed environment, and resolves no dependency trees.
 - Compressed joblib, old non-ZIP PyTorch files, ONNX, safetensors, GGUF and Keras files are refused. ZIP members not named `.pkl` or `.pickle` (including TorchScript code) are counted, not examined.
-- A file crafted to be read differently by joblib and by plain pickle could hide an import in the array bytes that are skipped. The report counts those bytes.
+- A joblib file that plain `pickle.load` could read differently is **refused** (exit 3). This includes some real joblib files: those whose object array (for example string column names) comes before any numeric array data.
 
 ## Cloud storage (optional)
 
@@ -70,20 +70,20 @@ No real cloud was contacted. `STORAGE_EMULATOR_HOST` is for local emulators only
 
 ## Tests
 
-`cargo test` runs 21 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 25 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
+`cargo test` runs 23 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 27 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
 
 ## Documents
 
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what it is, what it is not, and the prior-art record |
-| [Specification](docs/2_Specification_v2.txt) | requirements |
-| [Pseudocode](docs/3_Pseudocode_v2.txt) | algorithms in English Readable Code |
+| [Specification](docs/2_Specification_v3.txt) | requirements |
+| [Pseudocode](docs/3_Pseudocode_v3.txt) | algorithms in English Readable Code |
 | [Architecture](docs/4_Architecture_v1.txt) | the parts |
-| [Refinement](docs/5_Refinement_v2.txt) | test record and risks |
-| [Completion](docs/6_Completion_v2.txt) | honest status |
+| [Refinement](docs/5_Refinement_v3.txt) | test record and risks |
+| [Completion](docs/6_Completion_v3.txt) | honest status |
 | [Demonstration](docs/7_Demonstration_v2.txt) | how to show it |
-| [Paper](paper/model_import_bom_reconciler_paper_v1.txt) | the announcing paper |
+| [Paper](paper/model_import_bom_reconciler_paper_v2.txt) | the announcing paper |
 
 JSON schemas are in `schemas/`, conformance cases in `conformance/`. The family rules are in [CONSTITUTION.md](CONSTITUTION.md).
 

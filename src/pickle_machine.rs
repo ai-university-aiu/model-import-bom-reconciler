@@ -14,6 +14,21 @@ const DEPTH_LIMIT: u8 = 8;
 // Name the dictionary limit - Purpose: Only the small joblib state is needed
 const ENTRY_LIMIT: usize = 16;
 
+// Name the budget for plain load comparisons - Purpose: Copying saved values for object arrays stays bounded
+const COPY_BUDGET: usize = 20_000_000;
+
+// Define a function called pickle_machine_is_wrapper with a module and a name - Purpose: The one spelling of the joblib array wrapper
+fn pickle_machine_is_wrapper(module: &str, name: &str) -> bool {
+    // Compare both parts - Purpose: Only this class puts raw bytes in the stream
+    module == "joblib.numpy_pickle" && name == "NumpyArrayWrapper"
+}
+
+// Define a function called pickle_machine_is_opcode with a byte - Purpose: Say whether a plain pickle load could go on with it
+fn pickle_machine_is_opcode(byte: u8) -> bool {
+    // Compare with every opcode of protocols zero to five - Purpose: Any other byte stops a plain load at once
+    b"().012FIJKLMNPQRSTUVX]abcdeghijlopqrstu}BCG".contains(&byte) || (0x80..=0x98).contains(&byte)
+}
+
 // Allow copying and printing - Purpose: The stack and memory copy values
 #[derive(Debug, Clone)]
 // Define the list called Item - Purpose: Only what is needed to know imports is remembered
@@ -62,6 +77,10 @@ pub struct Findings {
     pub references: Vec<ImportReference>,
     // The joblib array bytes stepped over - Purpose: Reported honestly
     pub skipped_array_bytes: u64,
+    // Whether a plain load of the current pickle has already had to stop - Purpose: Nothing later can be reached by it
+    pub plain_stopped: bool,
+    // Saved values copied for comparisons - Purpose: Bounded work
+    pub copied_items: usize,
 }
 
 // Define a function called pickle_machine_broken with a position - Purpose: One message shape for every fault
@@ -84,6 +103,10 @@ struct Machine<'a> {
     member: &'a str,
     // The results - Purpose: Shared across streams
     findings: &'a mut Findings,
+    // Whether this reads as a plain pickle load would - Purpose: No array skipping and no joblib rules
+    plain: bool,
+    // Where the open frame ends - Purpose: joblib reads a frame as opcodes to its end
+    frame_end: usize,
 }
 
 // Implement the machine - Purpose: One method per kind of work
@@ -172,12 +195,18 @@ impl<'a> Machine<'a> {
     fn pickle_machine_fetch(&mut self, key: u64) -> Outcome<()> {
         // Find it - Purpose: An unknown number is a damaged file
         let item = self.memory.get(&key).cloned().ok_or_else(|| pickle_machine_broken(self.at, "a saved value is missing"))?;
+        // Forget a fetched dictionary - Purpose: The saved copy may be older than the real object
+        let item = if matches!(item, Item::Entries(..)) { Item::Other } else { item };
         // Push it - Purpose: Onto the stack
         self.pickle_machine_push(item)
     }
 
     // Define a function called pickle_machine_record with a module, name, opcode and position - Purpose: Keep one import
     fn pickle_machine_record(&mut self, module: &str, name: &str, opcode: &'static str, offset: usize) -> Outcome<()> {
+        // Look for another way to name the array wrapper - Purpose: joblib would skip bytes that this reader would not
+        let disguised = name.contains("NumpyArrayWrapper") || module.starts_with("joblib.numpy_pickle") || (module == "joblib" && name.starts_with("numpy_pickle"));
+        // Refuse a disguise - Purpose: Fail closed
+        if !self.plain && disguised && !pickle_machine_is_wrapper(module, name) { return Err(pickle_machine_broken(offset, "the joblib array wrapper is reached in an unusual way")); }
         // Refuse a runaway list - Purpose: Protect memory
         if self.findings.references.len() >= REFERENCE_LIMIT { return Err(pickle_machine_broken(offset, "too many imports")); }
         // Append the reference - Purpose: File order
@@ -212,15 +241,16 @@ impl<'a> Machine<'a> {
         let target = self.pickle_machine_pop()?;
         // Change dictionaries only - Purpose: Other targets stay opaque
         let Item::Entries(mut entries, mut depth) = target else { return self.pickle_machine_push(target) };
-        // Loop block: for each pair, keep text keys - Purpose: Only named entries matter
+        // Loop block: for each pair, keep it or give up on the dictionary - Purpose: A dropped entry could change what joblib reads
         for pair in pairs.chunks(2) {
-            // Keep the pair when the key is text and there is room - Purpose: Bounded and shallow
-            if let Item::Text(key) = &pair[0] && entries.len() < ENTRY_LIMIT && pickle_machine_depth(&pair[1]) < DEPTH_LIMIT {
-                // Track the depth - Purpose: Bound nesting
-                depth = depth.max(pickle_machine_depth(&pair[1]) + 1);
-                // Add the entry - Purpose: Copying happens only if shared
-                Rc::make_mut(&mut entries).push((key.clone(), pair[1].clone()));
-            }
+            // Read the key when it is plain text - Purpose: Other keys cannot be compared
+            let Item::Text(key) = &pair[0] else { return self.pickle_machine_push(Item::Other) };
+            // Refuse to hold a large or deep dictionary - Purpose: Bounded and shallow
+            if entries.len() >= ENTRY_LIMIT || pickle_machine_depth(&pair[1]) >= DEPTH_LIMIT { return self.pickle_machine_push(Item::Other); }
+            // Track the depth - Purpose: Bound nesting
+            depth = depth.max(pickle_machine_depth(&pair[1]) + 1);
+            // Add the entry - Purpose: Copying happens only if shared
+            Rc::make_mut(&mut entries).push((key.clone(), pair[1].clone()));
         }
         // Push the dictionary back - Purpose: It stays on top
         self.pickle_machine_push(Item::Entries(entries, depth))
@@ -232,6 +262,8 @@ impl<'a> Machine<'a> {
         let (module, name) = (self.pickle_machine_words()?, self.pickle_machine_words()?);
         // Refuse huge names - Purpose: No real name is that long
         if module.len() > TEXT_LIMIT || name.len() > TEXT_LIMIT { return Err(pickle_machine_broken(offset, "a name is too long")); }
+        // Refuse the old instance form of the wrapper - Purpose: joblib never writes it
+        if !self.plain && opcode == "INST" && pickle_machine_is_wrapper(module, name) { return Err(pickle_machine_broken(offset, "the joblib array wrapper is reached in an unusual way")); }
         // Record it - Purpose: This is an import
         self.pickle_machine_record(module, name, opcode, offset)?;
         // Return the pair - Purpose: The stack needs it
@@ -244,22 +276,43 @@ impl<'a> Machine<'a> {
         let state = self.pickle_machine_pop()?;
         // Look at the object - Purpose: It stays on the stack
         let target = self.pickle_machine_top()?;
+        // Stop here for a plain load - Purpose: It never treats bytes as array data
+        if self.plain { return Ok(()); }
+        // Check a flexible data type whose state sets its element size - Purpose: joblib would use the new size
+        if let Item::Made(module, name, Some(code)) = &target && &**module == "numpy" && &**name == "dtype" && code.starts_with(['S', 'U']) {
+            // Take the stated size - Purpose: The sixth item of the state
+            let stated = match &state { Item::Tuple(items, _) => match items.get(5) { Some(Item::Integer(n)) => Some(*n), _ => None }, _ => None };
+            // Require it to agree with the code - Purpose: A difference would change the bytes skipped
+            if stated != pickle_machine_element_size(code) { return Err(pickle_machine_broken(self.at, "a data type changes its element size")); }
+        }
         // Continue only for the joblib wrapper - Purpose: Only it puts raw data in the stream
-        match &target { Item::Made(module, name, _) if &**module == "joblib.numpy_pickle" && &**name == "NumpyArrayWrapper" => {} _ => return Ok(()) }
+        match &target { Item::Made(module, name, _) if pickle_machine_is_wrapper(module, name) => {} _ => return Ok(()) }
+        // Refuse data inside an open frame - Purpose: joblib would read the rest of the frame as opcodes
+        if self.at < self.frame_end { return Err(pickle_machine_broken(self.at, "array data begins inside a frame")); }
         // Require a dictionary - Purpose: The wrapper state is one
         let Item::Entries(entries, _) = state else { return Err(pickle_machine_broken(self.at, "an array wrapper has no readable state")) };
         // Define the lookup - Purpose: Later entries win, as in Python
         let field = |key: &str| entries.iter().rev().find(|(name, _)| &**name == key).map(|(_, value)| value.clone());
         // Read the data type code - Purpose: It gives the element size
-        let Some(Item::Made(_, type_name, Some(code))) = field("dtype") else { return Err(pickle_machine_broken(self.at, "an array wrapper has no readable data type")) };
+        let Some(Item::Made(type_module, type_name, Some(code))) = field("dtype") else { return Err(pickle_machine_broken(self.at, "an array wrapper has no readable data type")) };
         // Require a real data type constructor - Purpose: Anything else is unknown
-        if &*type_name != "dtype" { return Err(pickle_machine_broken(self.at, "an array wrapper has an unknown data type")); }
+        if &*type_module != "numpy" || &*type_name != "dtype" { return Err(pickle_machine_broken(self.at, "an array wrapper has an unknown data type")); }
         // Handle object arrays - Purpose: joblib writes them as a nested pickle
         if code.starts_with('O') {
             // Refuse deep nesting - Purpose: Protect the call stack
             if nesting == 0 { return Err(pickle_machine_broken(self.at, "arrays are nested too deeply")); }
-            // Read the nested pickle - Purpose: Its imports count too
-            return pickle_machine_stream(self.bytes, &mut self.at, self.member, self.findings, nesting - 1);
+            // Remember where it starts - Purpose: It is read twice
+            let start = self.at;
+            // Remember how many imports exist - Purpose: Compare only the new ones
+            let before = self.findings.references.len();
+            // Remember whether a plain load had stopped before this point - Purpose: Data inside the nested pickle comes later
+            let stopped = self.findings.plain_stopped;
+            // Read the nested pickle as joblib does - Purpose: With nothing saved from outside
+            pickle_machine_stream(self.bytes, &mut self.at, self.member, self.findings, nesting - 1)?;
+            // Skip the comparison when a plain load cannot get this far - Purpose: It stopped at earlier array data
+            if stopped { return Ok(()); }
+            // Compare with a plain load - Purpose: Saved values are numbered differently there
+            return self.pickle_machine_compare(start, before);
         }
         // Find the element size - Purpose: Unknown types are refused
         let size = pickle_machine_element_size(&code).ok_or_else(|| pickle_machine_broken(self.at, "an array has an unsupported data type"))?;
@@ -269,13 +322,56 @@ impl<'a> Machine<'a> {
         let length = shape.iter().try_fold(size, |total, part| match part { Item::Integer(n) => total.checked_mul(*n), _ => None }).ok_or_else(|| pickle_machine_broken(self.at, "an array shape is not usable"))?;
         // Remember the start - Purpose: Count what is skipped
         let start = self.at;
+        // Read the alignment setting - Purpose: It decides whether padding is written
+        let aligned = match field("numpy_array_alignment_bytes") { None | Some(Item::Nothing) => false, Some(Item::Integer(_)) => true, Some(_) => return Err(pickle_machine_broken(self.at, "an array wrapper has an unreadable alignment")) };
         // Step over alignment padding when present - Purpose: One length byte then filler
-        if matches!(field("numpy_array_alignment_bytes"), Some(Item::Integer(_))) { let padding = self.pickle_machine_number(1)?; self.pickle_machine_take(padding)?; }
+        if aligned { let padding = self.pickle_machine_number(1)?; self.pickle_machine_take(padding)?; }
         // Step over the data - Purpose: These bytes are not opcodes
         self.pickle_machine_take(length)?;
+        // Require a plain load to stop at the first skipped byte - Purpose: Otherwise it could import what is skipped here
+        if self.at > start && pickle_machine_is_opcode(self.bytes[start]) { return Err(pickle_machine_broken(start, "array data could also be read as pickle opcodes")); }
+        // Note that a plain load stops here - Purpose: Later object arrays need no comparison
+        self.findings.plain_stopped |= self.at > start;
         // Count the skipped bytes - Purpose: Shown in the report
         self.findings.skipped_array_bytes += (self.at - start) as u64;
         // Report success - Purpose: Opcodes resume
+        Ok(())
+    }
+
+    // Define a function called pickle_machine_compare with a start position and an earlier import count - Purpose: Refuse a nested pickle that a plain load would read differently
+    fn pickle_machine_compare(&mut self, start: usize, before: usize) -> Outcome<()> {
+        // Spend from the copy budget - Purpose: Many object arrays cannot make this slow
+        self.findings.copied_items += self.stack.len() + self.memory.len();
+        // Refuse beyond the budget - Purpose: Fail closed
+        if self.findings.copied_items > COPY_BUDGET { return Err(pickle_machine_broken(start, "too many object arrays to compare")); }
+        // Prepare separate results - Purpose: Only used for the comparison
+        let mut seen = Findings::default();
+        // Copy the outer state - Purpose: A plain load keeps the stack and saved values
+        let mut machine = Machine { bytes: self.bytes, at: start, stack: self.stack.clone(), memory: self.memory.clone(), member: self.member, findings: &mut seen, plain: true, frame_end: 0 };
+        // Loop block: until stop or a fault, apply each opcode - Purpose: A plain load imports everything before either
+        while let Ok(opcode) = machine.pickle_machine_take(1).map(|raw| raw[0]) {
+            // Stop at the end of the plain load or at the first fault - Purpose: Nothing after is read
+            if opcode == b'.' || machine.pickle_machine_step(opcode, machine.at - 1, 0).is_err() { break; }
+        }
+        // Collect the imports of the joblib reading - Purpose: These are already reported
+        let known: std::collections::HashSet<(&str, &str, u64)> = self.findings.references[before..].iter().map(|r| (r.module.as_str(), r.name.as_str(), r.offset)).collect();
+        // Refuse an import only the plain load makes - Purpose: It would be hidden
+        if seen.references.iter().any(|r| !known.contains(&(r.module.as_str(), r.name.as_str(), r.offset))) { return Err(pickle_machine_broken(start, "an object array imports something else under a plain load")); }
+        // Report success - Purpose: Both readings agree
+        Ok(())
+    }
+
+    // Define a function called pickle_machine_guard with an opcode and its position - Purpose: The wrapper class may only be saved, given an empty tuple and made
+    fn pickle_machine_guard(&self, opcode: u8, offset: usize) -> Outcome<()> {
+        // Define the class test - Purpose: Look at one stack value
+        let class = |item: Option<&Item>| matches!(item, Some(Item::Global(module, name)) if pickle_machine_is_wrapper(module, name));
+        // Look at the top two values - Purpose: The class is at one of them when it matters
+        let (top, below) = (self.stack.last(), self.stack.len().checked_sub(2).and_then(|at| self.stack.get(at)));
+        // Decide whether the opcode is a usual one - Purpose: Saving, framing, the empty tuple or the making
+        let allowed = if class(top) { b"pqr)\x94\x95".contains(&opcode) } else if class(below) { matches!(top, Some(Item::Tuple(items, _)) if items.is_empty()) && opcode == 0x81 } else { true };
+        // Refuse anything else - Purpose: Fail closed
+        if !allowed { return Err(pickle_machine_broken(offset, "the joblib array wrapper is reached in an unusual way")); }
+        // Report success - Purpose: Continue
         Ok(())
     }
 
@@ -286,7 +382,14 @@ impl<'a> Machine<'a> {
             // Protocol header - Purpose: One version byte
             0x80 => { if self.pickle_machine_number(1)? > 5 { return Err(pickle_machine_broken(offset, "the protocol is newer than five")); } }
             // Frame header - Purpose: A length that changes nothing here
-            0x95 => { self.pickle_machine_take(8)?; }
+            0x95 => {
+                // Refuse a frame inside a frame - Purpose: Python refuses it too
+                if offset < self.frame_end { return Err(pickle_machine_broken(offset, "a frame begins inside a frame")); }
+                // Read the length - Purpose: Find where the frame ends
+                let length = self.pickle_machine_number(8)?;
+                // Remember the end - Purpose: Array data must not start before it
+                self.frame_end = self.at.saturating_add(usize::try_from(length).unwrap_or(usize::MAX));
+            }
             // Mark - Purpose: Opens a group
             b'(' => self.pickle_machine_push(Item::Mark)?,
             // Pop one item, which may be a mark - Purpose: Discard it
@@ -294,7 +397,7 @@ impl<'a> Machine<'a> {
             // Pop a group - Purpose: Discard it
             b'1' => { self.pickle_machine_group()?; }
             // Duplicate - Purpose: Copy the top
-            b'2' => { let item = self.pickle_machine_top()?; self.pickle_machine_push(item)?; }
+            b'2' => { let mut item = self.pickle_machine_top()?; if matches!(item, Item::Entries(..)) { item = Item::Other; } self.pickle_machine_push(item)?; }
             // Fraction or persistent identifier as a line - Purpose: Content does not matter
             b'F' | b'P' => { self.pickle_machine_line()?; self.pickle_machine_push(Item::Other)?; }
             // Whole numbers as lines - Purpose: Shapes may use them
@@ -413,7 +516,7 @@ fn pickle_machine_element_size(code: &str) -> Option<u64> {
 // Define a function called pickle_machine_stream with the file, a position, a member, results and nesting allowance - Purpose: Read one pickle up to its stop opcode
 fn pickle_machine_stream(bytes: &[u8], at: &mut usize, member: &str, findings: &mut Findings, nesting: u8) -> Outcome<()> {
     // Create the machine - Purpose: Each pickle has its own stack and memory
-    let mut machine = Machine { bytes, at: *at, stack: Vec::new(), memory: Default::default(), member, findings };
+    let mut machine = Machine { bytes, at: *at, stack: Vec::new(), memory: Default::default(), member, findings, plain: false, frame_end: 0 };
     // Loop block: until stop, apply each opcode - Purpose: There are no jumps, so every import is seen
     loop {
         // Remember the opcode position - Purpose: For messages and findings
@@ -422,6 +525,8 @@ fn pickle_machine_stream(bytes: &[u8], at: &mut usize, member: &str, findings: &
         let opcode = machine.pickle_machine_take(1)?[0];
         // Finish at stop - Purpose: Exactly one value must remain
         if opcode == b'.' { machine.pickle_machine_pop()?; if !machine.stack.is_empty() { return Err(pickle_machine_broken(offset, "values remain at the stop")); } break; }
+        // Require the wrapper class to be used only as joblib uses it - Purpose: Any other use could build a wrapper unseen
+        machine.pickle_machine_guard(opcode, offset)?;
         // Apply the opcode - Purpose: Update the state
         machine.pickle_machine_step(opcode, offset, nesting)?;
     }
@@ -437,6 +542,8 @@ pub fn pickle_machine_read(bytes: &[u8], member: &str, findings: &mut Findings) 
     let mut at = 0;
     // Loop block: while bytes remain, read another pickle - Purpose: No trailing byte goes unexplained
     loop {
+        // Start afresh for this pickle - Purpose: Each load call reads from its own start
+        findings.plain_stopped = false;
         // Read one pickle - Purpose: An empty input fails here
         pickle_machine_stream(bytes, &mut at, member, findings, 4)?;
         // Stop at the end - Purpose: All bytes are explained
