@@ -1,0 +1,41 @@
+{
+  "checked_declared_file_only": true,
+  "covered": [
+    {
+      "distribution": "mystery-library",
+      "markers": [],
+      "module": "mystery_library",
+      "name": "Thing",
+      "versions": [
+        "0.1"
+      ]
+    }
+  ],
+  "members_not_examined": 0,
+  "members_read": [],
+  "pin_source_format": "requirements",
+  "schema_version": "1",
+  "skipped_array_bytes": 0,
+  "status": "uncovered",
+  "summary": {
+    "covered": 1,
+    "first_party": 1,
+    "references": 3,
+    "standard_library": 0,
+    "uncovered": 1
+  },
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0",
+  "uncovered_references": [
+    {
+      "candidates": [],
+      "member": "",
+      "module": "importlib",
+      "name": "import_module",
+      "offset": 79,
+      "opcode": "STACK_GLOBAL",
+      "reason": "dynamic_import"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,91 @@
+Title: model_import_bom_reconciler: Checking That a Saved Model File's Imports Are Pinned, Without Loading It
+
+Author: D. R. Dison, Founder of AIU (Artificial Intelligence University). Creator and Owner of PrologAI and Mentova. Open Researcher and Contributor ID (ORCID): 0009-0001-9246-5758. (https://www.linkedin.com/in/d-r-dison/)
+
+Date: 2026-12-24
+
+ABSTRACT
+
+A saved model file written with pickle, the standard Python format for saving objects, names the Python modules that must be imported when it is loaded.
+
+The versions of the libraries behind those modules are often not recorded with the file.
+
+We describe model_import_bom_reconciler, a small open source program that reads those names from the file without loading it, maps each to an installable package, and fails unless every one is covered by an exactly pinned version in a lock file or a Software Bill of Materials (SBOM), which is a list of the parts of a piece of software.
+
+THE PROBLEM
+
+Pickle is a small stack language, where a stack is a pile of values from which the newest is taken first.
+
+Loading a pickle runs its instructions, so loading an unknown file to discover its needs is unsafe.
+
+A model that loads in one environment may fail or behave differently in another whose library versions differ.
+
+RELATED WORK
+
+Searches made on 2026-12-24 found tools that hold parts of this job.
+
+AIsbom reads pickle imports to judge their safety and separately lists pinned requirements in a bill of materials, without joining the two.
+
+ModelAudit scans model files and can write a bill of materials, and no check against pins was described on the page read.
+
+Modelstamp records library versions when a model is saved and compares them when it is loaded.
+
+MLflow records dependencies when a model is saved.
+
+The search was not exhaustive, and the join could be added to an existing scanner.
+
+HOW THE TOOL WORKS
+
+The reader follows every instruction of the pickle and keeps only what is needed to know the imported names, such as short texts and the saved values that are fetched again.
+
+It calls nothing.
+
+Pickle instructions contain no jumps, so reading them in order visits every import instruction.
+
+It reads plain pickles, several pickles one after another, ZIP containers such as those PyTorch writes, and uncompressed joblib files, where raw array data sits between instructions and is stepped over using the array's recorded type and shape.
+
+Anything it cannot explain stops the run with an error, so that a partly read file is never reported as covered.
+
+A visible table maps module names to package names, for example sklearn to scikit-learn, and a user may add to it.
+
+A module with no entry fails the check.
+
+Modules of the Python standard library need no pin.
+
+Calls that can import modules the file does not name, such as importlib.import_module, are reported as uncovered.
+
+Pins are read from requirements files, poetry.lock, uv.lock, or CycloneDX bills of materials, and only an exact version counts.
+
+WHAT WAS BUILT AND MEASURED
+
+The program is written in Rust.
+
+On one Linux computer, the default build passed 21 tests, and the build with all features passed 25 tests with the storage emulator tests switched on.
+
+Four property tests each ran 3000 random cases without a crash, and 14 conformance cases matched byte for byte.
+
+Nineteen harmless files written by the Python 3.14.4 pickle module, joblib 1.5.2 and a ZIP writer were all parsed, and none was loaded.
+
+For eight of them, written with protocols 0 to 3, the listed imports matched those of the Python pickletools reader.
+
+This comparison found one defect before publication: accented text in protocol 0 had caused real files to be refused.
+
+Cloud storage was tried against local emulators only, and writing to Google Cloud Storage was not tested.
+
+WHAT THE TOOL DOES NOT DO
+
+It does not judge whether an import is safe, and a file that runs a system command through the standard library passes the check.
+
+It does not resolve dependency trees, scan for vulnerabilities, or look at the installed environment.
+
+It does not read compressed joblib files, the old PyTorch format without a ZIP container, or non-pickle model formats.
+
+A file crafted to be read differently by joblib and by plain pickle could hide an import in bytes that the joblib rules skip.
+
+No real trained model from a third party was tried, so how often real files need added mappings is unknown.
+
+AVAILABILITY
+
+The code is at https://github.com/ai-university-aiu/model-import-bom-reconciler under the Apache-2.0 licence.
+
+Copyright (C) 2026 by D. R. Dison (LinkedIn) All rights reserved. No part of this work may be reproduced, stored in a retrieval system, or transmitted in any form or by any means, electronic, mechanical, photocopying, recording, or otherwise, without the prior written permission of the publisher, D. R. Dison, except as provided by U.S. Copyright Law or for the use of brief quotations in a review. Acknowledgment: This work was produced with the aid of various technological tools, including Work Processing Tools (WPT), Desktop Publishing Tools (DPT), Image Processing Tools (IPT), and Artificial Intelligence Tools (AIT).

@@ -1,0 +1,1 @@
+{"arguments": ["check", "--model", "inputs/tree_model.pkl", "--lock", "inputs/requirements_loose.txt", "--output_format", "text"], "exit_code": 1}

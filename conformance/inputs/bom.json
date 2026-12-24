@@ -1,0 +1,12 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "components": [
+  {
+   "type": "library",
+   "name": "numpy",
+   "version": "2.3.5",
+   "purl": "pkg:pypi/numpy@2.3.5"
+  }
+ ]
+}

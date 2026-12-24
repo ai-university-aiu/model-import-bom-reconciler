@@ -1,0 +1,49 @@
+{
+  "checked_declared_file_only": true,
+  "covered": [],
+  "members_not_examined": 0,
+  "members_read": [],
+  "pin_source_format": "requirements",
+  "schema_version": "1",
+  "skipped_array_bytes": 0,
+  "status": "uncovered",
+  "summary": {
+    "covered": 0,
+    "first_party": 0,
+    "references": 3,
+    "standard_library": 0,
+    "uncovered": 3
+  },
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0",
+  "uncovered_references": [
+    {
+      "candidates": [],
+      "member": "",
+      "module": "__main__",
+      "name": "Model",
+      "offset": 23,
+      "opcode": "STACK_GLOBAL",
+      "reason": "main_module"
+    },
+    {
+      "candidates": [],
+      "member": "",
+      "module": "importlib",
+      "name": "import_module",
+      "offset": 79,
+      "opcode": "STACK_GLOBAL",
+      "reason": "dynamic_import"
+    },
+    {
+      "candidates": [],
+      "member": "",
+      "module": "mystery_library",
+      "name": "Thing",
+      "offset": 50,
+      "opcode": "STACK_GLOBAL",
+      "reason": "unmapped_module"
+    }
+  ],
+  "warnings": []
+}

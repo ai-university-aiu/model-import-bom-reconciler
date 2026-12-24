@@ -1,0 +1,1 @@
+{"error":{"kind":"configuration_or_schema","message":"the bill of materials is not acceptable JSON: repeated key \"components\" at line 1 column 53"},"schema_version":"1"}
