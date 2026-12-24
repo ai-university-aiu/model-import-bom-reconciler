@@ -1,0 +1,75 @@
+Repository: model-import-bom-reconciler - Version 1 - 2026-12-24
+
+ARCHITECTURE
+
+This document describes the parts of the program and the boundaries between them.
+
+A module here is one Rust source file that hides one decision behind a small interface.
+
+THE PARTS
+
+• main turns the exit code into the process exit status and turns a crash into exit code 4.
+
+• command_line reads arguments and runs one command.
+
+• error_model names the three failure kinds and their exit codes.
+
+• location parses local paths and the three cloud address forms.
+
+• storage reads and writes bytes through an adapter trait, which is a Rust interface that can be replaced in tests.
+
+• cloud_storage and the three platform files hold all vendor code, and exist only when the cloud_storage feature is built.
+
+• zip_container lists and decompresses the members of a ZIP file, including the large ZIP64 form.
+
+• pickle_machine reads opcodes and records imports.
+
+• model_reader chooses the container form.
+
+• pin_sources reads the four pin formats.
+
+• mapping_table holds the module to distribution table and the standard library list.
+
+• reconciliation joins references to pins.
+
+• report_writer writes JSON and text.
+
+• strict_json_checking refuses repeated keys.
+
+THE DATA FLOW
+
+The model bytes go to model_reader, which returns a list of references.
+
+The pin file bytes go to pin_sources, which returns a list of pins.
+
+reconciliation takes both and the mapping table and returns a report.
+
+report_writer turns the report into bytes, and storage writes them.
+
+TECHNOLOGY CHOICES
+
+• Rust, for one self-contained program and memory safety.
+
+• miniz_oxide, a pure Rust library, for ZIP decompression.
+
+• Our own ZIP directory reader, so that two members with one name are both examined.
+
+• object_store for the three clouds, behind an optional feature, so the default build has no cloud code.
+
+SECURITY DESIGN
+
+• Nothing from the model file is executed, imported, or written to disk.
+
+• Values that the reader does not need are replaced by a placeholder.
+
+• Nesting depth, item counts, text lengths, member sizes and total sizes are all limited.
+
+PORTABILITY
+
+The same core runs everywhere, and platform differences live only in the adapter files.
+
+LANGUAGE REACH
+
+The command line with JSON input and output, and the published schemas, are the tier one contract.
+
+No REST service is offered in version 0.1.0 because the tool does not run as a service.

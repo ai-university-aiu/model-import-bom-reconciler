@@ -1,0 +1,157 @@
+Repository: model-import-bom-reconciler - Version 1 - 2026-12-24
+
+DEFINITION
+
+This document is the Vision Document of model-import-bom-reconciler, written in the Definition phase of the Definition, Specification, Pseudocode, Architecture, Refinement, Completion, and Demonstration (DSPARCD) method.
+
+A phase is one stage of that method, and each phase produces one written document.
+
+THE ESSENCE IN ONE SENTENCE
+
+model_import_bom_reconciler reads the names of the Python modules that a saved model file will import, without loading the file, and fails unless every one of them is covered by an exactly pinned version in a lock file or a bill of materials.
+
+A saved model file is a file that stores a trained model so that it can be used later.
+
+Pickle is the standard Python format for such files, and it is a small program of instructions, called opcodes, that rebuilds objects when it is loaded.
+
+An import is the act of bringing a module, which is a unit of Python code, into a running program.
+
+A lock file is a list that records the exact version of each library a project uses.
+
+A Software Bill of Materials (SBOM) is a machine-readable list of the parts inside a piece of software, and CycloneDX is one open format for it.
+
+To pin a version means to name one exact version and no other.
+
+WHAT IT IS
+
+• A small, deterministic command-line program and library, written in the Rust programming language.
+
+• A reader of pickle opcodes that never runs them.
+
+• A joiner that goes from module name, to distribution name (the name a library is installed under), to pinned version.
+
+• A producer of a report that lists every reference and says why any of them is not covered.
+
+WHAT IT IS NOT
+
+• It does not judge whether an import is safe or malicious.
+
+• It does not resolve dependency trees, which means working out which libraries other libraries need.
+
+• It does not scan for known vulnerabilities.
+
+• It does not look at the installed environment, and it checks only the declared file.
+
+• It is not a model loader, and it never executes any part of a model file.
+
+• It is not a machine learning model, and every verdict comes from visible rules.
+
+GUIDING PRINCIPLES
+
+• principle_never_execute - a model file is only ever read as bytes.
+
+• principle_nothing_ignored - anything the tool cannot resolve is reported as uncovered or as an error, never silently dropped.
+
+• principle_fail_visibly - a module with no known distribution fails the check and is not guessed.
+
+• principle_same_input_same_answer - the same inputs produce the same report on every platform.
+
+• principle_every_platform_equal - open source platforms, Google Cloud, Amazon Web Services and Microsoft Azure are treated equally, and none is required.
+
+• principle_stand_alone - the tool shares no code with any sibling tool.
+
+WHO IT IS FOR AND THE PROBLEM IT SOLVES
+
+The audience is machine learning engineers who ship model files, and security engineers who must say which libraries a shipped file needs.
+
+A model file can name modules that must be imported when it is loaded, yet the versions of those libraries are often not recorded.
+
+The model then depends on them silently, and behaves differently or fails in an environment with other versions.
+
+SUCCESS MEASURES
+
+• success_measure_planted_gap_found - in the shipped example cases, every module that has no exact pin is listed, and no pinned module is listed.
+
+• success_measure_never_executes - a file built to run a command when loaded is checked without the command running.
+
+• success_measure_identical_reports - repeated runs on the same inputs produce byte-identical reports.
+
+BOLD DEFINING DECISIONS
+
+• Decision: read opcodes with our own symbolic reader, which tracks only the names it needs.
+
+◦ Rejected alternative: load the file and watch the imports, because loading a hostile pickle runs its code.
+
+• Decision: a fixed, visible table maps module names to distribution names, and users may add to it with a file.
+
+◦ Rejected alternative: assume the module name is the distribution name, because that guess is often wrong and can be abused.
+
+• Decision: any part of the file that cannot be parsed stops the run with an error.
+
+◦ Rejected alternative: report what was parsed so far, because a partial list looks like a pass.
+
+CONCEPTUAL OWNER
+
+The conceptual owner is the Owner of the family of tools, as named in the Constitution Of The Primitives.
+
+PRIOR-ART RECORD
+
+The record below was made before any code was written, under The No-Reinvention Commandment.
+
+Searches run on 2026-12-24:
+
+• check pickle imports are pinned in requirements.txt model file dependencies tool
+
+• AIsbom aisbom-cli pickle imports dependency reconcile requirements SBOM 2026
+
+• infer required Python packages from saved model pickle without loading versions missing
+
+• model artifact environment drift scikit-learn joblib modules lockfile verify before load open source CLI
+
+• ModelAudit promptfoo SBOM pickle import package version mapping missing dependency
+
+• github pickle globals to pip packages lock file coverage checker pickle uv.lock OR poetry.lock model dependencies static
+
+• pickle requirements verify model imports are all declared dependencies static analyzer github fickling feature request lock file
+
+• Three GitHub repository searches for pickle imports with requirements or lock files, which returned nothing.
+
+Pages opened and read:
+
+• https://github.com/Lab700xOrg/aisbom (Apache-2.0, last push 2026-12-19). AIsbom checks pickle imports against dangerous-module lists and an allow list, and separately turns requirements.txt pins into SBOM components. The two are not joined, and it reads no poetry.lock or uv.lock.
+
+• https://aisbom.io/changelog (newest release 1.9.0, 2026-12-13). No release joins pickle imports to pins. The last part of this long page was not read.
+
+• https://github.com/promptfoo/modelaudit (MIT, last push 2026-12-24). It scans model files and can write a CycloneDX bill of materials. No check of imports against pins is described.
+
+• https://pypi.org/project/toolkit-ml-provenance/ (Apache-2.0, release 1.0.0 dated 2026-10-02). Its requirements option only adds packages to its bill of materials.
+
+• https://github.com/AnaghaDhekne/modelstamp (MIT). It records versions when a model is saved and compares them at load. It does not read pickle imports or lock files.
+
+• https://mlflow.org/docs/latest/ml/model/dependencies/ (MLflow, Apache-2.0, licence UNVERIFIED on that page). It infers or exports dependencies when a model is saved, and describes no check that a lock file covers the imports of an existing file.
+
+• https://pypi.org/project/peekle/ (Apache-2.0, release 0.0.6). It lists the classes a pickle depends on and does not look at pins.
+
+AIsbom already holds both halves and could add this join with modest work.
+
+A search of the AIsbom issues and pull requests for the word requirements found no request for the join.
+
+Verdict: PARTIAL.
+
+The gap in one sentence: no free tool found checks that every module a saved model file imports is covered by an exact version pin in a declared lock file or bill of materials.
+
+The Owner approved building the thin tool.
+
+The check must be repeated before the first release.
+
+DEFINITION REFLECTION
+
+The bet is that a missing pin is a real and common cause of models that fail far from where they were trained.
+
+The concept would be proved wrong, or made needless, if an existing scanner added the join.
+
+It would also be proved wrong if most real model files could not be parsed without loading them.
+
+DEFINITION CHANGE LOG
+
+• Version 1, 2026-12-24: first version.

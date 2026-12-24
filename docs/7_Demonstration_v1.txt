@@ -1,0 +1,25 @@
+Repository: model-import-bom-reconciler - Version 1 - 2026-12-24
+
+DEMONSTRATION
+
+This is the plan for showing the tool.
+
+Nothing can be shown yet because nothing is built.
+
+THE SCENE
+
+A small hand-made file imports a tree class from sklearn and an array function from numpy.
+
+A requirements file pins numpy but lists scikit-learn only as a minimum version.
+
+The check names the sklearn reference as not_pinned and exits with code 1.
+
+The line is then pinned, and the same check exits with code 0.
+
+A second file that would run a command if loaded is checked, and no command runs.
+
+WHAT IT PROVES AND WHAT IT DOES NOT
+
+It proves that the declared file does or does not cover the named imports.
+
+It does not prove that the model is safe, or that the installed environment matches the declared file.

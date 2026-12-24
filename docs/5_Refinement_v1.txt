@@ -1,0 +1,53 @@
+Repository: model-import-bom-reconciler - Version 1 - 2026-12-24
+
+REFINEMENT
+
+This document is the plan for building by Test-Driven Development (TDD), which means writing a failing test first and then the code that makes it pass.
+
+THE TWO SCHOOLS
+
+• The London School tests one part with stand-ins for its neighbours, and is used at the storage boundary and the command line.
+
+• The Chicago School tests the real parts together and checks the answer, and is used for the reader, the pin parsers and the reconciliation.
+
+THE ORDER OF WORK
+
+• Errors, locations, and storage.
+
+• The pickle machine and the containers.
+
+• The pin parsers.
+
+• The mapping table and the reconciliation.
+
+• The command line, the reports, the schemas and the conformance cases.
+
+• The cloud adapters.
+
+RISKS
+
+• An existing scanner adds the join and makes this tool redundant.
+
+• Real model files use a form the reader does not know, and are refused.
+
+• The mapping table has gaps, so users must add mappings.
+
+• A file crafted to differ between joblib and plain pickle could hide imports in skipped bytes.
+
+QUALITY RULES
+
+• Every code line carries an English Readable Code comment with a Purpose clause.
+
+• Names are whole words.
+
+• The lint tool reports no warnings.
+
+GATE CHECKLIST
+
+• Tests pass in both schools.
+
+• Every Must requirement is implemented.
+
+• The comment check reports nothing.
+
+• The Definition is read again and confirmed or changed through its change log.
