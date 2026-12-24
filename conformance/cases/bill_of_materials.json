@@ -1,0 +1,1 @@
+{"arguments": ["check", "--model", "inputs/tree_model.pkl", "--bom", "inputs/bom.json"], "exit_code": 1}

@@ -1,0 +1,1 @@
+{"arguments": ["check", "--model", "inputs/truncated.pkl", "--lock", "inputs/requirements_pinned.txt"], "exit_code": 3}

@@ -1,0 +1,57 @@
+Repository: model-import-bom-reconciler - Version 2 - 2026-12-24
+
+REFINEMENT
+
+This document records how the code was built by Test-Driven Development (TDD), which means writing a failing test first and then the code that makes it pass.
+
+WHAT WAS TEST FIRST
+
+• The first fifteen tests were run against empty stand-in functions, and all fifteen failed, before the reader, the parsers, the reconciliation and the command line were written.
+
+• The conformance test was run before its cases and schemas existed, and it failed to compile for that reason.
+
+• The cloud adapter and its tests were written together, so that part was not test first.
+
+THE TWO SCHOOLS
+
+• London School tests replace the storage adapter with a fake that records each call.
+
+• Chicago School tests run the real reader, parsers and reconciliation together on hand-made bytes.
+
+DEFECTS FOUND AND FIXED
+
+• Real protocol zero files from Python were refused, because accented text is written as single bytes that are not UTF-8. A failing test was added and the line reader was changed.
+
+• A requirements line holding a version control address with an at sign was treated as a schema error. A failing test was added and the line is now reported as not read.
+
+• A ZIP directory that understated its size could hide members. A failing test was added and the directory must now reach the end record.
+
+CHECK AGAINST REAL WRITERS
+
+• Nineteen harmless files were written with the Python 3.14.4 pickle module (protocols 0 to 5), joblib 1.5.2 (protocols 2, 4 and 5), and one compressed ZIP container. None was ever loaded. All nineteen were parsed.
+
+• For the eight files of protocols 0 to 3 from the pickle module, the imports listed matched those listed by the Python pickletools reader.
+
+RISKS THAT REMAIN
+
+• An existing scanner adds the join and makes this tool redundant.
+
+• Real model files use a form the reader does not know, and are refused.
+
+• The mapping table has gaps, so users must add mappings.
+
+• A file crafted to differ between joblib and plain pickle could hide imports in skipped bytes.
+
+• Imports made by means outside the fixed dynamic import list are not flagged.
+
+GATE CHECKLIST
+
+• Tests pass in both schools: yes.
+
+• Every Must requirement is implemented: yes.
+
+• The comment check reports nothing: yes.
+
+• The lint tool reports no warnings: yes.
+
+• The Definition was read again and confirmed without change.

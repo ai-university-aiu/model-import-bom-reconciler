@@ -1,0 +1,31 @@
+{
+  "import_references": [
+    {
+      "member": "",
+      "module": "sklearn.tree._classes",
+      "name": "DecisionTreeClassifier",
+      "offset": 53,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy",
+      "name": "ndarray",
+      "offset": 72,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "collections",
+      "name": "OrderedDict",
+      "offset": 101,
+      "opcode": "STACK_GLOBAL"
+    }
+  ],
+  "members_not_examined": 0,
+  "members_read": [],
+  "schema_version": "1",
+  "skipped_array_bytes": 0,
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0"
+}

@@ -1,0 +1,35 @@
+[package]
+name = "model_import_bom_reconciler"
+version = "0.1.0"
+edition = "2024"
+description = "Checks that every module a saved model file imports is covered by a pinned version, without loading the file."
+license = "Apache-2.0"
+repository = "https://github.com/ai-university-aiu/model-import-bom-reconciler"
+
+[lib]
+name = "model_import_bom_reconciler"
+path = "src/lib.rs"
+
+[[bin]]
+name = "model_import_bom_reconciler"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+futures = { version = "0.3.34", default-features = false, features = ["std"], optional = true }
+miniz_oxide = "0.8"
+object_store = { version = "0.13", default-features = false, optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.0", features = ["rt"], optional = true }
+toml = "0.9"
+
+[dev-dependencies]
+base64 = "0.22.1"
+hmac = "0.13"
+sha2 = "0.11"
+jsonschema = { version = "0.67.0", default-features = false }
+proptest = "1.12.0"
+
+[features]
+cloud_storage = ["dep:object_store", "dep:tokio", "dep:futures", "object_store/gcp", "object_store/aws", "object_store/azure"]

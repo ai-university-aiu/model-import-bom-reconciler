@@ -1,0 +1,33 @@
+{
+  "checked_declared_file_only": true,
+  "covered": [
+    {
+      "distribution": "torch",
+      "markers": [],
+      "module": "torch",
+      "name": "Tensor",
+      "versions": [
+        "2.9.0"
+      ]
+    }
+  ],
+  "members_not_examined": 1,
+  "members_read": [
+    "archive/data.pkl"
+  ],
+  "pin_source_format": "uv",
+  "schema_version": "1",
+  "skipped_array_bytes": 0,
+  "status": "covered",
+  "summary": {
+    "covered": 1,
+    "first_party": 0,
+    "references": 1,
+    "standard_library": 0,
+    "uncovered": 0
+  },
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0",
+  "uncovered_references": [],
+  "warnings": []
+}

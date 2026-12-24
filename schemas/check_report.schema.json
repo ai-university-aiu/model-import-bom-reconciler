@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "check_report",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "tool": {
+      "const": "model_import_bom_reconciler"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "covered",
+        "uncovered"
+      ]
+    },
+    "pin_source_format": {
+      "enum": [
+        "requirements",
+        "poetry",
+        "uv",
+        "cyclonedx"
+      ]
+    },
+    "checked_declared_file_only": {
+      "const": true
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "references": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "covered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "standard_library": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "first_party": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uncovered": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "references",
+        "covered",
+        "standard_library",
+        "first_party",
+        "uncovered"
+      ]
+    },
+    "covered": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "distribution": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "distribution",
+          "versions",
+          "markers"
+        ]
+      }
+    },
+    "uncovered_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unmapped_module",
+              "not_listed",
+              "not_pinned",
+              "main_module",
+              "dynamic_import",
+              "unresolved_import"
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "opcode": {
+            "enum": [
+              "GLOBAL",
+              "INST",
+              "STACK_GLOBAL",
+              "EXTENSION"
+            ]
+          },
+          "member": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "reason",
+          "candidates",
+          "opcode",
+          "member",
+          "offset"
+        ]
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "skipped_array_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "members_read": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "members_not_examined": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "tool_version",
+    "status",
+    "pin_source_format",
+    "checked_declared_file_only",
+    "summary",
+    "covered",
+    "uncovered_references",
+    "warnings",
+    "skipped_array_bytes",
+    "members_read",
+    "members_not_examined"
+  ]
+}

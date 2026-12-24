@@ -1,0 +1,40 @@
+{
+  "checked_declared_file_only": true,
+  "covered": [
+    {
+      "distribution": "joblib",
+      "markers": [],
+      "module": "joblib.numpy_pickle",
+      "name": "NumpyArrayWrapper",
+      "versions": [
+        "1.5.2"
+      ]
+    },
+    {
+      "distribution": "numpy",
+      "markers": [],
+      "module": "numpy",
+      "name": "dtype",
+      "versions": [
+        "2.3.5"
+      ]
+    }
+  ],
+  "members_not_examined": 0,
+  "members_read": [],
+  "pin_source_format": "requirements",
+  "schema_version": "1",
+  "skipped_array_bytes": 18,
+  "status": "covered",
+  "summary": {
+    "covered": 2,
+    "first_party": 0,
+    "references": 2,
+    "standard_library": 0,
+    "uncovered": 0
+  },
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0",
+  "uncovered_references": [],
+  "warnings": []
+}

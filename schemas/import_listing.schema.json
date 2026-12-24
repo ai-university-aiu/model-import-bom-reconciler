@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "import_listing",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "tool": {
+      "const": "model_import_bom_reconciler"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "import_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "opcode": {
+            "enum": [
+              "GLOBAL",
+              "INST",
+              "STACK_GLOBAL",
+              "EXTENSION"
+            ]
+          },
+          "member": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "opcode",
+          "member",
+          "offset"
+        ]
+      }
+    },
+    "skipped_array_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "members_read": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "members_not_examined": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "tool_version",
+    "import_references",
+    "skipped_array_bytes",
+    "members_read",
+    "members_not_examined"
+  ]
+}

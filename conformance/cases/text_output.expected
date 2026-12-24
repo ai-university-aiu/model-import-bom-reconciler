@@ -1,0 +1,4 @@
+status: uncovered
+references: 3, covered: 1, standard library: 1, first party: 0, uncovered: 1
+uncovered: sklearn.tree._classes DecisionTreeClassifier (not_pinned) scikit-learn
+checked the declared file only

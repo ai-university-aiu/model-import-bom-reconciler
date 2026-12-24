@@ -2,6 +2,91 @@
 
 <p align="center">Founder: D. R. Dison (https://www.linkedin.com/in/d-r-dison)</p>
 
-Checks that every module a saved model file imports is covered by a pinned version, without ever loading the file.
+<p align="center">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge" alt="license Apache-2.0">
+  <img src="https://img.shields.io/badge/language-Rust-orange?style=for-the-badge" alt="language Rust">
+  <img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="version 0.1.0">
+</p>
 
-Status: documents only. The code follows by pull request. See [docs](docs/).
+<p align="center"><strong>Checks that every module a saved model file imports is covered by a pinned version, without ever loading the file.</strong></p>
+
+---
+
+## What is it?
+
+A pickled model names the Python modules that must be imported when it is loaded, but usually not their versions. `model_import_bom_reconciler` reads those names from the bytes, maps each module to its package (for example `sklearn` to `scikit-learn`), and fails unless every one has an exact version in a `requirements.txt`, `poetry.lock`, `uv.lock` or CycloneDX bill of materials. BOM means Bill Of Materials, a list of the parts of a piece of software.
+
+## Use
+
+```
+cargo build --release
+
+model_import_bom_reconciler check --model model.pkl --lock requirements.txt
+model_import_bom_reconciler check --model model.pkl --bom bom.json --output uncovered.json
+model_import_bom_reconciler list_imports --model model.pkl
+```
+
+Other options: `--lock_format requirements|poetry|uv`, `--mapping file.json`, `--output_format json|text`, `--maximum_model_bytes`.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | every reference is covered |
+| 1 | at least one reference is uncovered |
+| 2 | configuration or schema error |
+| 3 | unreadable input or location, including a model that cannot be parsed |
+| 4 | internal error |
+
+Reasons for an uncovered reference: `unmapped_module`, `not_listed`, `not_pinned`, `main_module`, `dynamic_import`, `unresolved_import`.
+
+A mapping file adds your own rules:
+
+```json
+{"schema_version": "1", "mappings": {"mystery_library": ["mystery-library"]}, "first_party_modules": ["my_project"]}
+```
+
+## What it reads
+
+Pickle protocols 0 to 5, several pickles in a row, ZIP containers (PyTorch) with `.pkl` members, and uncompressed joblib files.
+
+## What it does not do
+
+- It is **not a safety scanner**. A file that runs `os.system` imports only the standard library and passes.
+- It checks the declared file only, never the installed environment, and resolves no dependency trees.
+- Compressed joblib, old non-ZIP PyTorch files, ONNX, safetensors, GGUF and Keras files are refused. ZIP members not named `.pkl` or `.pickle` (including TorchScript code) are counted, not examined.
+- A file crafted to be read differently by joblib and by plain pickle could hide an import in the array bytes that are skipped. The report counts those bytes.
+
+## Cloud storage (optional)
+
+`cargo build --release --features cloud_storage` adds `gs://`, `s3://` and `abfss://` locations. Each platform uses its own standard credential search. The default build contains no cloud code.
+
+| Platform | Read | Write | Tested against |
+|---|---|---|---|
+| Local files | tested | tested | Linux only |
+| Amazon S3 | tested | tested | moto emulator only |
+| Azure Blob Storage | tested | tested | Azurite emulator only |
+| Google Cloud Storage | tested | **untested** | fake-gcs-server emulator only |
+
+No real cloud was contacted. `STORAGE_EMULATOR_HOST` is for local emulators only: when set, no real Google credential is used and plain HTTP is allowed.
+
+## Tests
+
+`cargo test` runs 21 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 25 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
+
+## Documents
+
+| Document | What it holds |
+|---|---|
+| [Definition](docs/1_Definition_v1.txt) | what it is, what it is not, and the prior-art record |
+| [Specification](docs/2_Specification_v2.txt) | requirements |
+| [Pseudocode](docs/3_Pseudocode_v2.txt) | algorithms in English Readable Code |
+| [Architecture](docs/4_Architecture_v1.txt) | the parts |
+| [Refinement](docs/5_Refinement_v2.txt) | test record and risks |
+| [Completion](docs/6_Completion_v2.txt) | honest status |
+| [Demonstration](docs/7_Demonstration_v2.txt) | how to show it |
+| [Paper](paper/model_import_bom_reconciler_paper_v1.txt) | the announcing paper |
+
+JSON schemas are in `schemas/`, conformance cases in `conformance/`. The family rules are in [CONSTITUTION.md](CONSTITUTION.md).
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

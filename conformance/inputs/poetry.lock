@@ -1,0 +1,10 @@
+[[package]]
+name = "numpy"
+version = "2.3.5"
+
+[[package]]
+name = "scikit-learn"
+version = "1.7.2"
+
+[metadata]
+lock-version = "2.1"

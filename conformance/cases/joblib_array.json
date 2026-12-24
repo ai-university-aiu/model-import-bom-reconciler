@@ -1,0 +1,1 @@
+{"arguments": ["check", "--model", "inputs/array_model.joblib", "--lock", "inputs/requirements_pinned.txt"], "exit_code": 0}

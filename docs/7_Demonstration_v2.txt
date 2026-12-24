@@ -1,0 +1,39 @@
+Repository: model-import-bom-reconciler - Version 2 - 2026-12-24
+
+DEMONSTRATION
+
+The commands below are run from the conformance folder, using hand-made files that ship with the repository.
+
+A RANGE IS NOT A PIN
+
+model_import_bom_reconciler check --model inputs/tree_model.pkl --lock inputs/requirements_loose.txt --output_format text
+
+The program prints:
+
+status: uncovered
+
+references: 3, covered: 1, standard library: 1, first party: 0, uncovered: 1
+
+uncovered: sklearn.tree._classes DecisionTreeClassifier (not_pinned) scikit-learn
+
+checked the declared file only
+
+The exit code is 1.
+
+AFTER PINNING
+
+The same command with inputs/requirements_pinned.txt prints the status covered and exits with 0.
+
+A FILE THAT WOULD RUN A COMMAND
+
+inputs/runs_a_command.pkl would create a file if it were loaded.
+
+Checking it creates no file.
+
+It passes with exit code 0, because it imports only the standard library, which shows that this tool is not a safety scanner.
+
+WHAT IT PROVES AND WHAT IT DOES NOT
+
+It proves that the declared file does or does not cover the named imports.
+
+It does not prove that the model is safe, or that the installed environment matches the declared file.

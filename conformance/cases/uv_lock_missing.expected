@@ -1,0 +1,44 @@
+{
+  "checked_declared_file_only": true,
+  "covered": [],
+  "members_not_examined": 0,
+  "members_read": [],
+  "pin_source_format": "uv",
+  "schema_version": "1",
+  "skipped_array_bytes": 0,
+  "status": "uncovered",
+  "summary": {
+    "covered": 0,
+    "first_party": 0,
+    "references": 3,
+    "standard_library": 1,
+    "uncovered": 2
+  },
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0",
+  "uncovered_references": [
+    {
+      "candidates": [
+        "numpy"
+      ],
+      "member": "",
+      "module": "numpy",
+      "name": "ndarray",
+      "offset": 72,
+      "opcode": "STACK_GLOBAL",
+      "reason": "not_listed"
+    },
+    {
+      "candidates": [
+        "scikit-learn"
+      ],
+      "member": "",
+      "module": "sklearn.tree._classes",
+      "name": "DecisionTreeClassifier",
+      "offset": 53,
+      "opcode": "STACK_GLOBAL",
+      "reason": "not_listed"
+    }
+  ],
+  "warnings": []
+}
