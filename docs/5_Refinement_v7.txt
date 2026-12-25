@@ -1,0 +1,97 @@
+Repository: model-import-bom-reconciler - Version 7 - 2026-12-25
+
+Version 7 closes four ways a crafted joblib file could pass while hiding an import; see the last section.
+
+Version 6 records the repair of the refusal of joblib files with structured arrays.
+
+Version 5 records the addition of the recorded version check.
+
+Version 4 records the repair of the refusal of real joblib files with a text array first.
+
+REFINEMENT
+
+This document records how the code was built by Test-Driven Development (TDD), which means writing a failing test first and then the code that makes it pass.
+
+WHAT WAS TEST FIRST
+
+• The first fifteen tests were run against empty stand-in functions, and all fifteen failed, before the reader, the parsers, the reconciliation and the command line were written.
+
+• The conformance test was run before its cases and schemas existed, and it failed to compile for that reason.
+
+• The cloud adapter and its tests were written together, so that part was not test first.
+
+• The recorded version check had three tests that ran the real program, and all three failed, before the code was written.
+
+• Its four conformance cases were recorded after the code, then checked against the intended verdict.
+
+THE TWO SCHOOLS
+
+• London School tests replace the storage adapter with a fake that records each call.
+
+• Chicago School tests run the real reader, parsers and reconciliation together on hand-made bytes.
+
+DEFECTS FOUND AND FIXED
+
+• A model saved with one scikit-learn version and pinned to another passed with exit code 0. The recorded version is now compared.
+
+• Real protocol zero files from Python were refused, because accented text is written as single bytes that are not UTF-8. A failing test was added and the line reader was changed.
+
+• A requirements line holding a version control address with an at sign was treated as a schema error. A failing test was added and the line is now reported as not read.
+
+• A ZIP directory that understated its size could hide members. A failing test was added and the directory must now reach the end record.
+
+• A crafted joblib file could hide an import from the report when read by plain pickle. A failing test was added first, on a hand-made file, and such files are now refused. The same test holds six related crafted forms.
+
+• The first form of that repair refused files whose object array follows numeric data. A failing test was added and the comparison is now made only while a plain load could still be reading.
+
+• Real joblib files whose text array comes before other data, such as scikit-learn models fitted on named columns, were refused. Three failing tests were added first, on hand-made bytes in joblib's layout, and the comparison now stops where Python stops.
+
+• A trial found that 30 of 214 joblib files written from scikit-learn 1.10.0 estimators were refused, all for a structured array. A failing test was added first, with two tests that hold the refusals that must stay. An older test that expected every structured type to be refused now uses an unknown type code.
+
+• While doing that, a test showed that the comparison could end at this tool's own limit of saved values and be taken for a plain stop. Such files are now refused.
+
+• An old-style Unicode line with bytes outside plain letters and signs was reported under a different name than Python would use. It is now reported as unresolved.
+
+CHECK AGAINST REAL WRITERS
+
+• Nineteen harmless files were written with the Python 3.14.4 pickle module (protocols 0 to 5), joblib 1.5.2 (protocols 2, 4 and 5), and one compressed ZIP container. None was ever loaded. All nineteen were parsed.
+
+• For the eight files of protocols 0 to 3 from the pickle module, the imports listed matched those listed by the Python pickletools reader.
+
+RISKS THAT REMAIN
+
+• A file can state any version, because the value is read and not proven.
+
+• A dictionary of the user's own that uses the name _sklearn_version would be read as a scikit-learn record.
+
+• An existing scanner adds the join and makes this tool redundant.
+
+• Real model files use a form the reader does not know, and are refused.
+
+• The mapping table has gaps, so users must add mappings.
+
+• Some real joblib files are still refused, as the Completion document lists.
+
+• The reading of a bare object assumes that no installed class, made with no arguments, gives back a non-empty text.
+
+• Imports made by means outside the fixed dynamic import list are not flagged.
+
+GATE CHECKLIST
+
+• Tests pass in both schools: yes.
+
+• Every Must requirement is implemented: yes.
+
+• The comment check reports nothing: yes.
+
+• The lint tool reports no warnings: yes.
+
+• The Definition was read again and confirmed without change.
+
+CRAFTED FILE REVIEW
+
+Harmless crafted files, each printing one line when loaded by joblib 1.6.0 with NumPy, showed that version 6 passed the following files without reporting the import: a text array with settings in the older layout, and arrays whose description was changed through a duplicate or a fetched copy. All are refused now.
+
+Five tests were added in tests/array_reader_bypasses.rs. All 214 honest joblib files from the second trial gave identical results before and after the change.
+
+This review was done by the author of the change. No independent reviewer tried to break the reader.

@@ -65,6 +65,8 @@ Pickle protocols 0 to 5, several pickles in a row, ZIP containers (PyTorch) with
 - Compressed joblib, old non-ZIP PyTorch files, ONNX, safetensors, GGUF and Keras files are refused. ZIP members not named `.pkl` or `.pickle` (including TorchScript code) are counted, not examined.
 - A joblib file in which plain `pickle.load` could import something that joblib does not is **refused** (exit 3). Models with string column names stored first are read, but some real files are still refused: protocol 2 or 3 files with a string array first, and a dictionary whose first key is followed by a string array.
 - Joblib arrays of a structured data type (decision trees, random forests, gradient boosting) are stepped over and read; one that holds Python objects, or is written without alignment padding (old joblib), is refused.
+- An array description that is reused, holds an unexpected entry, or changes its data type in an unusual way is refused.
+- A passing result is **not proof that a file is safe to load**. The reader imitates Python, joblib and NumPy, and gaps have been found before. Load only files you trust.
 - Reading a string array stored first assumes that no installed class, made with no arguments, gives back a non-empty text.
 
 ## Cloud storage (optional)
@@ -82,20 +84,20 @@ No real cloud was contacted. `STORAGE_EMULATOR_HOST` is for local emulators only
 
 ## Tests
 
-`cargo test` runs 34 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 38 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
+`cargo test` runs 39 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 43 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
 
 ## Documents
 
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what it is, what it is not, and the prior-art record |
-| [Specification](docs/2_Specification_v6.txt) | requirements |
-| [Pseudocode](docs/3_Pseudocode_v6.txt) | algorithms in English Readable Code |
+| [Specification](docs/2_Specification_v7.txt) | requirements |
+| [Pseudocode](docs/3_Pseudocode_v7.txt) | algorithms in English Readable Code |
 | [Architecture](docs/4_Architecture_v2.txt) | the parts |
-| [Refinement](docs/5_Refinement_v6.txt) | test record and risks |
-| [Completion](docs/6_Completion_v6.txt) | honest status |
+| [Refinement](docs/5_Refinement_v7.txt) | test record and risks |
+| [Completion](docs/6_Completion_v7.txt) | honest status |
 | [Demonstration](docs/7_Demonstration_v3.txt) | how to show it |
-| [Paper](paper/model_import_bom_reconciler_paper_v5.txt) | the announcing paper |
+| [Paper](paper/model_import_bom_reconciler_paper_v6.txt) | the announcing paper |
 
 JSON schemas are in `schemas/`, conformance cases in `conformance/`. The family rules are in [CONSTITUTION.md](CONSTITUTION.md).
 
