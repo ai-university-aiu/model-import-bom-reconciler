@@ -1,3 +1,7 @@
+// Bring in the hand-made file builders - Purpose: Build a ZIP container with more than one estimator member
+mod common;
+// Import the ZIP builder - Purpose: Several members in one file
+use common::stored_zip;
 // Import the process runner - Purpose: The check runs through the real program
 use std::process::Command;
 
@@ -85,4 +89,20 @@ fn not_checked_is_reported() {
     assert_eq!(versions(&check("escaped", &old_pickle("1\\u002e6"), "requirements.txt", "scikit-learn==1.7.2\n", &[]).1), ["- not_checked unreadable_version model.pkl"]);
     // Check another library - Purpose: Nothing is claimed about it
     assert!(versions(&check("other", b"cnumpy\nndarray\n.", "requirements.txt", "numpy==2.3.5\n", &[]).1).is_empty());
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: A second member with no recorded version is not merged away by the first member's own entry
+fn a_second_member_with_no_recorded_version_is_still_reported() {
+    // Build a container where one member records a version and the other records none - Purpose: Neither member's finding may hide the other's
+    let zip = stored_zip(&[("a.pkl", &old_pickle("1.7.2")), ("b.pkl", b"csklearn.svm\nSVC\n.")]);
+    // Run the check - Purpose: Both members must appear
+    let (code, out) = check("two_members", &zip, "requirements.txt", "scikit-learn==1.7.2\n", &[]);
+    // Require both findings, one per member - Purpose: A matching member never excuses silence about another
+    assert_eq!((code, versions(&out)), (0, vec!["1.7.2 matches - model.pkl".to_string(), "- not_checked no_recorded_version model.pkl".to_string()]), "{out}");
+    // Require the member names apart from the shared file name - Purpose: Each finding still names its own member
+    let document: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let members: Vec<&str> = document["version_checks"].as_array().unwrap().iter().map(|c| c["member"].as_str().unwrap()).collect();
+    assert_eq!(members, ["a.pkl", "b.pkl"], "{out}");
 }

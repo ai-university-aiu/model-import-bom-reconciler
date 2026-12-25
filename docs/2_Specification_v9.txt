@@ -1,0 +1,227 @@
+Repository: model-import-bom-reconciler - Version 9 - 2026-12-25
+
+Version 8 refuses a joblib or pickle file whose declared frame length reaches past where its pickle stops, closing the way an independent review found to hide an import; see the last section.
+
+Version 9 reports a second container member that imports scikit-learn and records no version, instead of letting the first member's own entry stand for every member; see the last section.
+
+Version 7 closes four ways a crafted joblib file could pass while hiding an import; see the last section.
+
+Version 6 reads joblib files that hold structured arrays, such as decision trees, random forests and gradient boosting models.
+
+Version 5 compares the scikit-learn version recorded inside a model file with the pinned one.
+
+Version 4 reads real joblib files that hold a text array before other data.
+
+Version 3 closes a gap through which a joblib file read by plain pickle could hide an import.
+
+Version 2 adds what building showed: the output guard, the handling of other ZIP members, and the refusal of structured array data.
+
+SPECIFICATION
+
+This document is the Product Requirements Document of model-import-bom-reconciler.
+
+It states what version 0.1.0 must do, in testable form.
+
+TERMS USED IN THIS DOCUMENT
+
+• An import reference is one module and name pair that the model file asks to import.
+
+• A distribution is the installable package that provides a module.
+
+• A pin is a distribution with one exact version.
+
+• An uncovered reference is an import reference for which no pin is found.
+
+• The standard library is the set of modules that come with Python itself.
+
+• A schema is a machine-checkable description of what a file must contain.
+
+THE DATA MODEL
+
+• import_reference holds the module, the name, the opcode that imported it, the member of the container it came from, and the byte offset.
+
+• package_mapping holds a module name and the distributions that can provide it.
+
+• pin holds a normalized distribution name, a version, the line or entry it came from, and any environment marker.
+
+• uncovered_reference holds a module, a name, a reason, and the candidate distributions.
+
+The reasons are unmapped_module, not_listed, not_pinned, main_module, dynamic_import, and unresolved_import.
+
+THE COMMANDS
+
+• check reads a model file and exactly one of a lock file or a bill of materials, and reports coverage and recorded scikit-learn versions.
+
+• list_imports reads a model file and lists its import references.
+
+THE COMMAND LINE CONTRACT
+
+• model_import_bom_reconciler check --model model.pkl --lock requirements.txt
+
+• model_import_bom_reconciler check --model model.pkl --bom bom.json --output uncovered.json
+
+• model_import_bom_reconciler list_imports --model model.pkl
+
+The option --lock_format chooses requirements, poetry, or uv, and by default the file name decides.
+
+The option --mapping adds a user mapping file.
+
+The option --output_format chooses json or text, and json is the default.
+
+The option --output writes the report to a location instead of the screen.
+
+The option --maximum_model_bytes changes the model size limit.
+
+EXIT CODES
+
+• 0 means every reference is covered and no recorded version differs, or list_imports succeeded.
+
+• 1 means at least one reference is uncovered, or a recorded scikit-learn version differs from the pins.
+
+• 2 means a configuration or schema error, including a malformed lock file, bill of materials, or mapping file.
+
+• 3 means an unreadable input or location, including a model file that cannot be parsed.
+
+• 4 means an internal error.
+
+THE RECORDED VERSION CHECK
+
+scikit-learn, a Python machine learning library, writes the version that saved each estimator (a trained model object) under the name _sklearn_version.
+
+• Each distinct recorded version, per container member, is compared with the exact scikit-learn pins, and every container member that imports scikit-learn and records no version is itself one not_checked entry, however many other members do record one.
+
+• The result is matches, version_differs, or not_checked.
+
+• When several versions are pinned, matching any one of them is a match.
+
+• Trailing zeros, a leading letter v, and a local label (the part after a plus sign) that the pin does not state are ignored.
+
+• not_checked has one of the reasons no_recorded_version, no_exact_pin, or unreadable_version, and does not fail the check by itself.
+
+• The report status is uncovered when any reference is uncovered, else version_differs when a version differs, else covered.
+
+• No other library's recorded version is read.
+
+THE FUNCTIONAL REQUIREMENTS
+
+Each requirement has a priority on the Must, Should, Could, Won't scale, and a test.
+
+• requirement_read_opcodes (Must): find every import made by the GLOBAL, INST and STACK_GLOBAL opcodes, and through OBJ by way of the class already imported, in pickle protocols 0 to 5. Test: hand-made files of each form.
+
+• requirement_never_execute (Must): run nothing from the model file. Test: a file that would run a command leaves no trace.
+
+• requirement_containers (Must): read raw pickles, several pickles one after another, ZIP containers with .pkl members, and uncompressed joblib files with array data between opcodes. Test: one case each.
+
+• requirement_fail_closed (Must): any byte that cannot be explained stops the run with exit code 3. Test: truncated files, trailing bytes, compressed files.
+
+• requirement_standard_library (Must): exclude standard library modules and builtins using a bundled list. Test: a file that imports only collections passes with an empty lock file.
+
+• requirement_mapping (Must): map modules to distributions with a fixed table, longest dotted prefix first, and report unmapped modules. Test: sklearn maps to scikit-learn.
+
+• requirement_dynamic_imports (Must): report calls that can import unnamed modules, such as importlib.import_module, as uncovered. Test: one case.
+
+• requirement_extension_codes (Must): report extension registry opcodes, which name imports only by number, as unresolved. Test: one case.
+
+• requirement_requirements_file (Must): read requirements files, treating only == and === without a wildcard as pins. Test: ranges are not_pinned.
+
+• requirement_poetry_and_uv (Must): read poetry.lock and uv.lock. Test: one case each.
+
+• requirement_recorded_version (Must): compare every recorded scikit-learn version with the exact pins, without loading the file, and name both versions and the file when they differ. Test: matching, differing, ranged, unrecorded and unreadable cases.
+
+• requirement_cyclonedx (Must): read CycloneDX JSON components, counting only those from the Python Package Index or with no package address. Test: an npm component does not cover.
+
+• requirement_user_mapping (Should): read a mapping file that adds mappings and names first party modules, meaning your own project code. Test: one case.
+
+• requirement_cloud_locations (Should): accept gs://, s3:// and abfss:// locations when built with the cloud_storage feature. Test: emulator tests.
+
+• requirement_repeated_keys (Must): refuse JSON with a repeated key. Test: one case.
+
+• requirement_size_limits (Must): refuse inputs above the size limits. Test: one case.
+
+• requirement_output_guard (Must): refuse an output location that is one of the inputs. Test: one case.
+
+• requirement_unexamined_members (Must): count the ZIP members that are not named .pkl or .pickle and show the count, because they are not read. Test: one case.
+
+• requirement_zip_directory (Must): refuse a ZIP file whose directory does not reach its end record, because members could hide there. Test: one case.
+
+• requirement_structured_arrays (Must): step over joblib arrays of a structured data type by the size in the data type code, and refuse them when the data type state changes that size, when no alignment padding is written, or when the data could be read as pickle opcodes, which is how joblib writes records that hold objects. Test: three cases.
+
+• requirement_one_reading (Must): never report a joblib file whose plain pickle reading could import something that the report does not list. Test: seven crafted files, nine more with an object array first, and one past the size limit.
+
+ACCEPTANCE CRITERIA
+
+• All Must requirements have passing tests.
+
+• Repeated runs give byte-identical JSON.
+
+• Arbitrary random bytes never crash the program.
+
+SUCCESS METRICS
+
+• planted_gap_found: every planted uncovered reference in the conformance cases is reported.
+
+• never_executes: the hostile example creates no file.
+
+• identical_reports: two runs compare equal byte for byte.
+
+FAILURE MODES AND GUARDRAILS
+
+• Obfuscated or dynamic imports are listed as unknown and fail the check.
+
+• Gaps in the module table make modules fail visibly.
+
+• Hostile pickles are never executed.
+
+• A lock file that does not match the real environment is not detected, and the report says only the declared file was checked.
+
+• Data that a joblib file stores between opcodes is skipped only when a plain pickle load must stop at its first byte.
+
+• A joblib file is refused with exit code 3 when a plain pickle load could go on reading inside the skipped array bytes, when array data begins inside a frame, or when the array wrapper, its state or its data type is reached or changed in an unusual way.
+
+• A plain pickle load ends at or before the stop of the first object array, so only that array is compared with it.
+
+• In that comparison a plain load is known to stop, importing nothing, when the module name it would import is a number, the empty value, a tuple, a dictionary, the joblib array wrapper class or object, or an object made with no arguments from an imported class whose state was never set.
+
+• The last of those rests on one assumption: no installed class, made with no arguments, gives back a non-empty text.
+
+• A joblib file in which a plain load would import something that joblib does not is still refused with exit code 3; this includes some real files, such as a dictionary whose first key is followed by a text array, and many files of protocols 2 and 3 whose text array comes first.
+
+ASSUMPTIONS AND DEPENDENCIES
+
+• The lock file or bill of materials describes the environment the model will be loaded in.
+
+• Open source Rust libraries supply command line parsing, JSON, TOML, and decompression.
+
+FIRST RELEASE SCOPE
+
+Compressed joblib files, the old non-ZIP PyTorch format, ONNX, safetensors, GGUF, and Keras files are out of scope for version 0.1.0 and are refused.
+
+A Representational State Transfer (REST) service and libraries for other languages are not built in version 0.1.0.
+
+OPEN QUESTIONS
+
+Each question has the Owner as its owner, needed before version 1.0.0, and the default in force is stated.
+
+• Should modules of your own project be excluded by a mapping file? Default: yes, only when the file names them.
+
+• Should a pin that carries an environment marker count as coverage? Default: yes, and the marker is shown in the report.
+
+• Should the join be offered to AIsbom or ModelAudit? Default: nothing is sent to any other project.
+
+ARRAY READER REQUIREMENTS
+
+• requirement_data_type_settings (Must): accept settings applied to a data type only in the eight item layout, or the nine item layout for dates and times, with the object flag matching the type code and, for text and record types, the size matching the type code. Anything else is refused.
+
+• requirement_array_description (Must): refuse an array description that holds an entry joblib does not write, or that can be reached through a second reference, and refuse a second reference to an array wrapper.
+
+The structured array rule of version 6 is kept: the Owner delegated that decision, and the reason to keep it is that three of the four gaps were in arrays that were read before version 6, so refusing structured arrays again would not have closed them.
+
+FRAME LENGTH REQUIREMENT
+
+• requirement_frame_length (Must): refuse a pickle whose last open frame does not end exactly where that pickle stops. A real pickle, joblib or NumPy writer always ends a frame exactly at the next frame or at the stop; a difference means bytes the file's own length field claims, which a real reader still takes from the file, are never seen by this tool as opcodes. An independent review found this gap and built a harmless file that proved it: the tool reported no hidden import, yet loading the file with joblib ran one.
+
+EVERY MEMBER'S VERSION CHECK
+
+• requirement_every_member_checked (Must, traces to requirement_recorded_version): a container member that imports scikit-learn and records no version is itself reported as not_checked with reason no_recorded_version, for every such member in the file, not only the first one found. Test: a ZIP container with one member that records a version and a second member that records none, judged by tests/version_check.rs.
+
+An independent review found that reconciliation_versions synthesized at most one no_recorded_version placeholder for the whole file, gated on the file recording no version anywhere at all. As soon as any member anywhere in the file recorded a version, that gate closed, and every other member that imported scikit-learn but recorded nothing simply vanished from version_checks, not even listed as not_checked. A real ZIP container built with two members, one recording 1.7.2 and the other recording nothing, confirmed this against the compiled binary before anything was changed: the file was reported as covered with a version_checks array holding only the first member. The fix tracks, per member, whether that member's own entry came from the file's recorded_versions or was synthesized for a member with none at all, so the no_recorded_version and unreadable_version reasons are now decided per member instead of by a single file-wide flag, and a placeholder is added for every member missing one, not just the first.
