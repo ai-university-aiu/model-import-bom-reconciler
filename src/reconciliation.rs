@@ -145,18 +145,22 @@ fn reconciliation_comparable(version: &str, keep_local: bool) -> String {
 fn reconciliation_versions(scan: &ModelScan, pins: &PinList) -> Vec<VersionCheck> {
     // Gather the exact scikit-learn pins - Purpose: Ranges and wildcards have no version here
     let pinned: BTreeSet<&str> = pins.pins.iter().filter(|p| p.distribution == "scikit-learn").filter_map(|p| p.version.as_deref()).collect();
-    // Start with what the file records - Purpose: Each is checked on its own
-    let mut recorded = scan.recorded_versions.clone();
-    // Note an estimator file that records nothing - Purpose: Never pass silently
-    if recorded.is_empty() && let Some(reference) = scan.references.iter().find(|r| r.module == "sklearn" || r.module.starts_with("sklearn.")) { recorded.push((reference.member.clone(), None)); }
-    // Remember whether the file records any version - Purpose: It separates absent from unreadable
-    let any = !scan.recorded_versions.is_empty();
+    // Start with what the file records, each one truly read even when unreadable - Purpose: Tell these apart from a member with no entry at all
+    let mut recorded: Vec<(String, Option<String>, bool)> = scan.recorded_versions.iter().cloned().map(|(member, version)| (member, version, true)).collect();
+    // Name every member the file already accounts for - Purpose: Know which still need a placeholder
+    let accounted: BTreeSet<&str> = scan.recorded_versions.iter().map(|(member, _)| member.as_str()).collect();
+    // Note every distinct estimator member that imports scikit-learn but records nothing at all - Purpose: Never pass silently, for every such member, not only the first
+    let mut missing: BTreeSet<&str> = BTreeSet::new();
+    // Loop block: for each sklearn reference, remember its member when unaccounted for - Purpose: One placeholder per member, however many references it holds
+    for reference in scan.references.iter().filter(|r| r.module == "sklearn" || r.module.starts_with("sklearn.")) { if !accounted.contains(reference.member.as_str()) { missing.insert(reference.member.as_str()); } }
+    // Add one placeholder per missing member - Purpose: Each is reported, not merged away
+    for member in missing { recorded.push((member.to_string(), None, false)); }
     // Judge each one - Purpose: One entry per member and version
-    recorded.into_iter().map(|(member, version)| {
+    recorded.into_iter().map(|(member, version, was_recorded)| {
         // Choose the verdict - Purpose: Compare only when both sides have a version
         let (result, not_checked_reason) = match &version {
-            // Nothing to read - Purpose: Say which way
-            None => ("not_checked", Some(if any { "unreadable_version" } else { "no_recorded_version" })),
+            // Nothing to read - Purpose: Say which way, for this member on its own
+            None => ("not_checked", Some(if was_recorded { "unreadable_version" } else { "no_recorded_version" })),
             // No exact pin - Purpose: Coverage reports that separately
             Some(_) if pinned.is_empty() => ("not_checked", Some("no_exact_pin")),
             // The same release as one pin - Purpose: A lock may hold several
