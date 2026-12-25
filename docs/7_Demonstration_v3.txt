@@ -1,0 +1,59 @@
+Repository: model-import-bom-reconciler - Version 3 - 2026-12-24
+
+Version 3 adds a differing recorded version.
+
+DEMONSTRATION
+
+The commands below are run from the conformance folder, using hand-made files that ship with the repository.
+
+A RANGE IS NOT A PIN
+
+model_import_bom_reconciler check --model inputs/tree_model.pkl --lock inputs/requirements_loose.txt --output_format text
+
+The program prints:
+
+status: uncovered
+
+references: 3, covered: 1, standard library: 1, first party: 0, uncovered: 1
+
+uncovered: sklearn.tree._classes DecisionTreeClassifier (not_pinned) scikit-learn
+
+version not checked: scikit-learn recorded none (no_recorded_version), in inputs/tree_model.pkl
+
+checked the declared file only
+
+The exit code is 1.
+
+AFTER PINNING
+
+The same command with inputs/requirements_pinned.txt prints the status covered and exits with 0.
+
+A DIFFERENT SCIKIT-LEARN VERSION
+
+model_import_bom_reconciler check --model inputs/sklearn_1_7_2.pkl --lock inputs/requirements_older_sklearn.txt --output_format text
+
+The program prints:
+
+status: version_differs
+
+references: 1, covered: 1, standard library: 0, first party: 0, uncovered: 0
+
+version_differs: scikit-learn recorded 1.7.2, pinned 1.6.1, in inputs/sklearn_1_7_2.pkl
+
+checked the declared file only
+
+The exit code is 1.
+
+A FILE THAT WOULD RUN A COMMAND
+
+inputs/runs_a_command.pkl would create a file if it were loaded.
+
+Checking it creates no file.
+
+It passes with exit code 0, because it imports only the standard library, which shows that this tool is not a safety scanner.
+
+WHAT IT PROVES AND WHAT IT DOES NOT
+
+It proves that the declared file does or does not cover the named imports.
+
+It does not prove that the model is safe, or that the installed environment matches the declared file.

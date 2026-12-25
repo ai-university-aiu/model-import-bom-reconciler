@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="version 0.1.0">
 </p>
 
-<p align="center"><strong>Checks that every module a saved model file imports is covered by a pinned version, without ever loading the file.</strong></p>
+<p align="center"><strong>Checks that every module a saved model file imports is covered by a pinned version, and that a recorded scikit-learn version matches the pin, without ever loading the file.</strong></p>
 
 ---
 
@@ -30,13 +30,23 @@ Other options: `--lock_format requirements|poetry|uv`, `--mapping file.json`, `-
 
 | Exit code | Meaning |
 |---|---|
-| 0 | every reference is covered |
-| 1 | at least one reference is uncovered |
+| 0 | every reference is covered and no recorded version differs |
+| 1 | at least one reference is uncovered, or a recorded scikit-learn version differs |
 | 2 | configuration or schema error |
 | 3 | unreadable input or location, including a model that cannot be parsed |
 | 4 | internal error |
 
 Reasons for an uncovered reference: `unmapped_module`, `not_listed`, `not_pinned`, `main_module`, `dynamic_import`, `unresolved_import`.
+
+## Recorded scikit-learn version
+
+scikit-learn writes the version that saved a model into the file. It is compared with the exact `scikit-learn` pins, and a difference is reported as `version_differs` with both versions and the file:
+
+```
+version_differs: scikit-learn recorded 1.6.1, pinned 1.7.2, in model.pkl
+```
+
+A file with no recorded version, or a pin that is only a range, is reported as `not_checked` and does not fail on that account. Only scikit-learn is checked. A refused file (see below) gets no version check.
 
 A mapping file adds your own rules:
 
@@ -72,20 +82,20 @@ No real cloud was contacted. `STORAGE_EMULATOR_HOST` is for local emulators only
 
 ## Tests
 
-`cargo test` runs 28 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 32 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
+`cargo test` runs 31 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 35 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
 
 ## Documents
 
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what it is, what it is not, and the prior-art record |
-| [Specification](docs/2_Specification_v4.txt) | requirements |
-| [Pseudocode](docs/3_Pseudocode_v4.txt) | algorithms in English Readable Code |
-| [Architecture](docs/4_Architecture_v1.txt) | the parts |
-| [Refinement](docs/5_Refinement_v4.txt) | test record and risks |
-| [Completion](docs/6_Completion_v4.txt) | honest status |
-| [Demonstration](docs/7_Demonstration_v2.txt) | how to show it |
-| [Paper](paper/model_import_bom_reconciler_paper_v3.txt) | the announcing paper |
+| [Specification](docs/2_Specification_v5.txt) | requirements |
+| [Pseudocode](docs/3_Pseudocode_v5.txt) | algorithms in English Readable Code |
+| [Architecture](docs/4_Architecture_v2.txt) | the parts |
+| [Refinement](docs/5_Refinement_v5.txt) | test record and risks |
+| [Completion](docs/6_Completion_v5.txt) | honest status |
+| [Demonstration](docs/7_Demonstration_v3.txt) | how to show it |
+| [Paper](paper/model_import_bom_reconciler_paper_v4.txt) | the announcing paper |
 
 JSON schemas are in `schemas/`, conformance cases in `conformance/`. The family rules are in [CONSTITUTION.md](CONSTITUTION.md).
 

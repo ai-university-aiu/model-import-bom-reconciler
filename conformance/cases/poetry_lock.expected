@@ -36,5 +36,18 @@
   "tool": "model_import_bom_reconciler",
   "tool_version": "0.1.0",
   "uncovered_references": [],
+  "version_checks": [
+    {
+      "distribution": "scikit-learn",
+      "file": "inputs/tree_model.pkl",
+      "member": "",
+      "not_checked_reason": "no_recorded_version",
+      "pinned_versions": [
+        "1.7.2"
+      ],
+      "recorded_version": null,
+      "result": "not_checked"
+    }
+  ],
   "warnings": []
 }

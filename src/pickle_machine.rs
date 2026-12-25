@@ -13,6 +13,10 @@ const TEXT_LIMIT: usize = 1024;
 const DEPTH_LIMIT: u8 = 8;
 // Name the dictionary limit - Purpose: Only the small joblib state is needed
 const ENTRY_LIMIT: usize = 16;
+// Name the recorded version limit - Purpose: A real file holds only a few distinct ones
+const VERSION_LIMIT: usize = 1000;
+// Name the state key scikit-learn writes - Purpose: Its value is the library release that saved the estimator
+const VERSION_KEY: &str = "_sklearn_version";
 
 // Name the budget for plain load comparisons - Purpose: Copying saved values for object arrays stays bounded
 const COPY_BUDGET: usize = 20_000_000;
@@ -96,6 +100,8 @@ pub struct Findings {
     pub plain_stopped: bool,
     // Saved values copied for comparisons - Purpose: Bounded work
     pub copied_items: usize,
+    // The distinct scikit-learn versions by container member, absent when unreadable - Purpose: Compared with the pins
+    pub recorded_versions: std::collections::BTreeSet<(String, Option<String>)>,
 }
 
 // Define a function called pickle_machine_broken with a position - Purpose: One message shape for every fault
@@ -254,6 +260,15 @@ impl<'a> Machine<'a> {
     fn pickle_machine_set(&mut self, pairs: Vec<Item>) -> Outcome<()> {
         // Require pairs - Purpose: A lone key is damage
         if !pairs.len().is_multiple_of(2) { return Err(pickle_machine_broken(self.at, "a dictionary entry is incomplete")); }
+        // Loop block: for each recorded version entry, keep its value - Purpose: This happens even when the dictionary is too large to hold
+        for pair in pairs.chunks(2).filter(|pair| matches!(&pair[0], Item::Text(key) if &**key == VERSION_KEY)) {
+            // Read the value when it is plain text - Purpose: Anything else is reported as unreadable
+            let version = match &pair[1] { Item::Text(text) => Some(text.to_string()), _ => None };
+            // Keep it once per member - Purpose: Every estimator repeats it
+            self.findings.recorded_versions.insert((self.member.to_string(), version));
+            // Refuse a runaway list - Purpose: Protect memory
+            if self.findings.recorded_versions.len() > VERSION_LIMIT { return Err(pickle_machine_broken(self.at, "too many recorded versions")); }
+        }
         // Take the target - Purpose: It is rewritten
         let target = self.pickle_machine_pop()?;
         // Change dictionaries only - Purpose: Other targets stay opaque

@@ -30,7 +30,7 @@ fn every_case_is_byte_exact() {
     // Sort them - Purpose: Stable order
     cases.sort();
     // Require a real suite - Purpose: An empty folder must not pass
-    assert!(cases.len() >= 14, "only {} cases", cases.len());
+    assert!(cases.len() >= 18, "only {} cases", cases.len());
     // Loop block: for each case, run and compare - Purpose: The contract
     for path in cases {
         // Read the case - Purpose: Arguments and exit code

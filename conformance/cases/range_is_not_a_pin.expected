@@ -39,5 +39,16 @@
       "reason": "not_pinned"
     }
   ],
+  "version_checks": [
+    {
+      "distribution": "scikit-learn",
+      "file": "inputs/tree_model.pkl",
+      "member": "",
+      "not_checked_reason": "no_recorded_version",
+      "pinned_versions": [],
+      "recorded_version": null,
+      "result": "not_checked"
+    }
+  ],
   "warnings": []
 }

@@ -22,6 +22,8 @@ pub struct ModelScan {
     pub members_read: Vec<String>,
     // The other members - Purpose: Counted, not examined
     pub members_not_examined: usize,
+    // The scikit-learn versions by member, absent when unreadable - Purpose: Compared with the pins
+    pub recorded_versions: Vec<(String, Option<String>)>,
 }
 
 // Define a function called model_reader_compression with the bytes - Purpose: Recognize compressed forms to give a clear message
@@ -54,5 +56,5 @@ pub fn model_reader_read_imports(bytes: &[u8]) -> Outcome<ModelScan> {
         pickle_machine_read(bytes, "", &mut findings)?;
     }
     // Return the scan - Purpose: Done
-    Ok(ModelScan { references: findings.references, skipped_array_bytes: findings.skipped_array_bytes, members_read, members_not_examined: others })
+    Ok(ModelScan { references: findings.references, skipped_array_bytes: findings.skipped_array_bytes, members_read, members_not_examined: others, recorded_versions: findings.recorded_versions.into_iter().collect() })
 }

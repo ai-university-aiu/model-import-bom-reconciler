@@ -16,7 +16,8 @@
     "status": {
       "enum": [
         "covered",
-        "uncovered"
+        "uncovered",
+        "version_differs"
       ]
     },
     "pin_source_format": {
@@ -155,6 +156,60 @@
         ]
       }
     },
+    "version_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "distribution": {
+            "const": "scikit-learn"
+          },
+          "file": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          },
+          "recorded_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pinned_versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "enum": [
+              "matches",
+              "version_differs",
+              "not_checked"
+            ]
+          },
+          "not_checked_reason": {
+            "enum": [
+              null,
+              "no_recorded_version",
+              "no_exact_pin",
+              "unreadable_version"
+            ]
+          }
+        },
+        "required": [
+          "distribution",
+          "file",
+          "member",
+          "recorded_version",
+          "pinned_versions",
+          "result",
+          "not_checked_reason"
+        ]
+      }
+    },
     "warnings": {
       "type": "array",
       "items": {
@@ -186,6 +241,7 @@
     "summary",
     "covered",
     "uncovered_references",
+    "version_checks",
     "warnings",
     "skipped_array_bytes",
     "members_read",

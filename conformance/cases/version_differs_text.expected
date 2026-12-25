@@ -1,0 +1,4 @@
+status: version_differs
+references: 1, covered: 1, standard library: 0, first party: 0, uncovered: 0
+version_differs: scikit-learn recorded 1.7.2, pinned 1.6.1, in inputs/sklearn_1_7_2.pkl
+checked the declared file only

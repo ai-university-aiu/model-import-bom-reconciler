@@ -178,9 +178,9 @@ fn command_line_run(command: Command, storage: &dyn StorageAdapter, screen: &mut
             // Name the pin form - Purpose: Shown in the report
             let source = match format { PinFormat::Requirements => "requirements", PinFormat::Poetry => "poetry", PinFormat::Uv => "uv", PinFormat::CycloneDx => "cyclonedx" };
             // Write the report - Purpose: In the chosen form
-            command_line_emit(&report_writer_check(&scan, &report, source, &pins.warnings, matches!(common.output_format, OutputFormat::Text)), common.output.as_deref(), storage, screen)?;
-            // Return the verdict - Purpose: One means uncovered
-            Ok(if report.uncovered_references.is_empty() { 0 } else { 1 })
+            command_line_emit(&report_writer_check(&scan, &report, source, &common.model, &pins.warnings, matches!(common.output_format, OutputFormat::Text)), common.output.as_deref(), storage, screen)?;
+            // Return the verdict - Purpose: One means uncovered or a differing version
+            Ok(if report.report_status() == "covered" { 0 } else { 1 })
         }
     }
 }
