@@ -90,8 +90,8 @@ fn joblib_raw_arrays_are_skipped() {
     assert_eq!(scan.references.len(), 2);
     // Check an object array - Purpose: Its inner pickle is read
     assert!(imports(&{ let mut b = joblib_pickle("O8", 1, &[]); b.truncate(b.len() - 5); b.extend(modern_pickle(&[("xgboost", "Booster")])); b.push(b'.'); b }).contains(&"xgboost.Booster".to_string()));
-    // Check a structured type - Purpose: It may hold objects, so it is refused
-    assert!(model_reader_read_imports(&joblib_pickle("V8", 1, &[0; 8])).is_err());
+    // Check an unknown type - Purpose: Its size cannot be trusted, so it is refused
+    assert!(model_reader_read_imports(&joblib_pickle("Q8", 1, &[0; 8])).is_err());
 }
 
 // Mark the test - Purpose: Run it with cargo

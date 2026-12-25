@@ -313,7 +313,7 @@ impl<'a> Machine<'a> {
         // Stop here for a plain load - Purpose: It never treats bytes as array data
         if self.plain { return Ok(()); }
         // Check a flexible data type whose state sets its element size - Purpose: joblib would use the new size
-        if let Item::Made(module, name, Some(code)) = &target && &**module == "numpy" && &**name == "dtype" && code.starts_with(['S', 'U']) {
+        if let Item::Made(module, name, Some(code)) = &target && &**module == "numpy" && &**name == "dtype" && code.starts_with(['S', 'U', 'V']) {
             // Take the stated size - Purpose: The sixth item of the state
             let stated = match &state { Item::Tuple(items, _) => match items.get(5) { Some(Item::Integer(n)) => Some(*n), _ => None }, _ => None };
             // Require it to agree with the code - Purpose: A difference would change the bytes skipped
@@ -352,6 +352,8 @@ impl<'a> Machine<'a> {
             // Report success - Purpose: Opcodes resume after the nested pickle
             return Ok(());
         }
+        // Require the padding byte for structured data - Purpose: It guarantees that a nested pickle of objects could not start here unnoticed
+        if code.starts_with('V') && !matches!(field("numpy_array_alignment_bytes"), Some(Item::Integer(_))) { return Err(pickle_machine_broken(self.at, "an array has an unsupported data type")); }
         // Find the element size - Purpose: Unknown types are refused
         let size = pickle_machine_element_size(&code).ok_or_else(|| pickle_machine_broken(self.at, "an array has an unsupported data type"))?;
         // Require a shape - Purpose: It gives the element count
@@ -549,8 +551,8 @@ fn pickle_machine_element_size(code: &str) -> Option<u64> {
     let kind = letters.next()?;
     // Read the number - Purpose: The rest
     let number: u64 = letters.as_str().parse().ok()?;
-    // Choose by kind - Purpose: Structured types are refused because they may hold objects
-    match kind { 'b' | 'i' | 'u' | 'f' | 'c' | 'S' => Some(number), 'M' | 'm' => Some(8), 'U' => number.checked_mul(4), _ => None }
+    // Choose by kind - Purpose: A structured record states its whole size, and one holding objects fails the opcode check after skipping
+    match kind { 'b' | 'i' | 'u' | 'f' | 'c' | 'S' | 'V' => Some(number), 'M' | 'm' => Some(8), 'U' => number.checked_mul(4), _ => None }
 }
 
 // Define a function called pickle_machine_stream with the file, a position, a member, results and nesting allowance - Purpose: Read one pickle up to its stop opcode
