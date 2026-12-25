@@ -273,3 +273,111 @@ fn object_array_after_numeric_data_is_read() {
     // Require the nested import - Purpose: Read as joblib reads it
     assert!(imports(&bytes).contains(&"numpy.a".to_string()));
 }
+
+// Define a function called word with a text - Purpose: Encode a short text that saves no value
+fn word(text: &str) -> Vec<u8> {
+    // Drop the save opcode from the usual form - Purpose: Saved value numbers stay where the test put them
+    short_text(text)[..text.len() + 2].to_vec()
+}
+
+// Define a function called names_first with the opcodes that make saved value three and the opcodes that follow the object array - Purpose: Hand-make joblib's layout for an object that holds a text array before other data
+fn names_first(third: &[u8], rest: &[u8]) -> Vec<u8> {
+    // Start with the protocol and import a class, filling saved values zero to two - Purpose: The opening joblib writes for an estimator
+    let mut bytes = [&b"\x80\x04"[..], &short_text("sklearn.linear_model"), &short_text("LinearRegression"), b"\x93\x94"].concat();
+    // Add the opcodes that make saved value three - Purpose: The nested pickle's fetch lands here under a plain load
+    bytes.extend_from_slice(third);
+    // Add the object array wrapper without its protocol header - Purpose: joblib puts the nested pickle right after it
+    bytes.extend_from_slice(&wrapper(b"", b"", "O8")[2..]);
+    // Write the nested pickle's first import, filling its values zero to two - Purpose: As numpy does
+    let nested = [&b"\x80\x05"[..], &short_text("numpy._core.multiarray"), &short_text("_reconstruct"), b"\x93\x94"].concat();
+    // Save the word numpy as value three and fetch it for a second import - Purpose: The exact reuse real files contain
+    bytes.extend([&nested[..], b"0", &short_text("numpy"), b"0h\x03", &short_text("dtype"), b"\x93."].concat());
+    // Add what follows and pair the two values - Purpose: One value remains at the stop
+    bytes.extend([rest, b"\x86."].concat());
+    // Return the bytes - Purpose: Hand back the file
+    bytes
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: A text array stored first is read when a plain load must stop without importing
+fn joblib_text_array_first_is_read() {
+    // Make an empty text from the text class - Purpose: Python refuses an empty module name
+    let empty = [&b"0"[..], &word("builtins"), &word("str"), b"\x93)\x81\x94"].concat();
+    // Loop block: for an object made with no arguments, a tuple, a number, the empty value and an empty text - Purpose: None of these can name a module
+    for third in [&b")\x81\x94"[..], b"0)\x94", b"0K\x07\x94", b"0N\x94", &empty] {
+        // Require the nested import - Purpose: Read as joblib reads it
+        assert!(imports(&names_first(third, b"")).contains(&"numpy.dtype".to_string()), "{third:?}");
+    }
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: Once a plain load has ended at the first object array, a later one cannot mislead it
+fn joblib_second_object_array_is_read() {
+    // Add a second object array that fetches a saved value - Purpose: A plain load never gets this far
+    let second = [wrapper(b"", b"", "O8")[2..].to_vec(), b"\x80\x04".to_vec(), short_text("numpy"), b"0h\x00".to_vec(), short_text("a"), b"\x93.\x86".to_vec()].concat();
+    // Require both imports - Purpose: joblib's reading is unchanged
+    assert!(imports(&names_first(b")\x81\x94", &second)).contains(&"numpy.a".to_string()));
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: Anything that could be a module name under a plain load is still refused
+fn joblib_text_array_first_cannot_hide_imports() {
+    // Start the text class after discarding the unused class, saving nothing - Purpose: Saved value three must be the crafted value
+    let text_class = [&b"0"[..], &word("builtins"), &word("str"), b"\x93"].concat();
+    // Make saved value three a text - Purpose: A plain load would import it
+    let text = names_first(&[&b"0"[..], &word("evil"), b"\x94"].concat(), b"");
+    // Make it by calling a function - Purpose: The result could be a text
+    let called = names_first(&[&text_class[..], &word("evil"), b"\x85R\x94"].concat(), b"");
+    // Make a text object from an argument - Purpose: A plain load would get that text
+    let argued = names_first(&[&text_class[..], &word("evil"), b"\x85\x81\x94"].concat(), b"");
+    // Make it with keyword arguments - Purpose: They could set the text
+    let keyword = names_first(b")}\x92\x94", b"");
+    // Import a value that is not the array wrapper - Purpose: A module can export a text
+    let exported = names_first(&[&b"0"[..], &word("os"), &word("sep"), b"\x93\x94"].concat(), b"");
+    // Fetch an unknown value from outside the file - Purpose: It could be anything
+    let outside = names_first(&[&b"0"[..], &word("id"), b"Q\x94"].concat(), b"");
+    // Write a long text that is not kept - Purpose: It is still a text
+    let long = names_first(&[&b"0X\x01\x04\0\0"[..], &[b'a'; 1025], b"\x94"].concat(), b"");
+    // Apply state to the class before making an object from it - Purpose: The class could then make a text
+    let altered = names_first(b"N}\x86b)\x81\x94", b"");
+    // Take the accepted form - Purpose: The next file changes only one thing
+    let mut early = names_first(b")\x81\x94", b"");
+    // Find the end of the nested pickle's first import - Purpose: An extra import goes right after it
+    let at = early.windows(7).position(|w| w == b"\x93\x940\x8c\x05nu").unwrap() + 2;
+    // Import with a module saved outside, which only a plain load can fill - Purpose: Stopping later must not excuse it
+    early.splice(at..at, b"h\x00\x8c\x01y\x930".iter().copied());
+    // Loop block: for each crafted file, require refusal - Purpose: Fail closed
+    for (name, bytes) in [("text", text), ("called", called), ("argued", argued), ("keyword", keyword), ("exported", exported), ("outside", outside), ("long", long), ("altered", altered), ("early", early)] {
+        // Read the crafted file - Purpose: It must fail
+        let error = model_reader_read_imports(&bytes).expect_err(name);
+        // Check the kind and the reason - Purpose: Refused by the comparison, not by some damage in the test file
+        assert!(error.kind == ErrorKind::Unreadable && error.message.contains("imports something else under a plain load"), "{name}: {}", error.message);
+    }
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: The comparison must not stop at this tool's own size limit and call that a plain stop
+fn joblib_comparison_limit_is_refused() {
+    // Fill two and a half million saved values outside the array - Purpose: Below the limit on its own
+    let outer = [&b"\x80\x04"[..], &short_text("evil"), b"N", &[0x94; 2_500_000], b"0"].concat();
+    // Fill two million more inside and then fetch saved value zero - Purpose: Together they pass the limit
+    let nested = [&b"\x80\x04N"[..], &[0x94; 2_000_000], b"0", &short_text("numpy"), b"0h\x00", &short_text("a"), b"\x93."].concat();
+    // Join the file - Purpose: A real plain load has no such limit and would import the outside text
+    let bytes = [&outer[..], &wrapper(b"", b"", "O8")[2..], &nested, b"\x86."].concat();
+    // Require refusal - Purpose: Fail closed
+    assert_eq!(model_reader_read_imports(&bytes).map(|s| s.references.len()).map_err(|e| e.kind), Err(ErrorKind::Unreadable));
+}
+
+// Mark the test - Purpose: Run it with cargo
+#[test]
+// Define the test - Purpose: A name that Python decodes differently is never reported as read here
+fn old_unicode_name_outside_plain_letters_is_unresolved() {
+    // Read a module name with two bytes outside plain letters - Purpose: Python reads them as two characters, not one
+    let found = imports(b"\x80\x04Vcaf\xc3\xa9\nVx\n\x93.");
+    // Require an unresolved reference - Purpose: Fail closed
+    assert_eq!(found, ["."]);
+}

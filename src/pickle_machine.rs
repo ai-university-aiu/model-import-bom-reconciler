@@ -49,8 +49,23 @@ enum Item {
     Global(Rc<str>, Rc<str>),
     // A call or instance of an imported name with its first text argument - Purpose: Recognize wrappers and data types
     Made(Rc<str>, Rc<str>, Option<Rc<str>>),
+    // An object made with no arguments from a class other than the array wrapper - Purpose: It can never name a module to import
+    Bare,
     // Anything else - Purpose: Its content does not matter
     Other,
+}
+
+// Define a function called pickle_machine_never_module with a value - Purpose: Say whether a plain load can import nothing when this is the module operand
+fn pickle_machine_never_module(item: &Item) -> bool {
+    // Choose by kind - Purpose: Python refuses a module that is not a text, and refuses an empty one
+    match item {
+        // Numbers, the empty value, tuples, dictionaries and objects made with no arguments - Purpose: None is a text with a module name in it
+        Item::Integer(_) | Item::Nothing | Item::Tuple(..) | Item::Entries(..) | Item::Bare => true,
+        // The array wrapper class or one of its objects - Purpose: A class and its instance are not texts
+        Item::Global(module, name) | Item::Made(module, name, _) => pickle_machine_is_wrapper(module, name),
+        // Anything else could be a text - Purpose: Fail closed
+        _ => false,
+    }
 }
 
 // Allow printing and copying - Purpose: Tests and reports use it
@@ -107,6 +122,8 @@ struct Machine<'a> {
     plain: bool,
     // Where the open frame ends - Purpose: joblib reads a frame as opcodes to its end
     frame_end: usize,
+    // Whether state was applied to something other than a constructed object - Purpose: A changed class may make anything
+    altered: bool,
 }
 
 // Implement the machine - Purpose: One method per kind of work
@@ -276,6 +293,8 @@ impl<'a> Machine<'a> {
         let state = self.pickle_machine_pop()?;
         // Look at the object - Purpose: It stays on the stack
         let target = self.pickle_machine_top()?;
+        // Note state applied to a class or an unknown value - Purpose: Later objects from a class can no longer be trusted
+        self.altered |= !matches!(target, Item::Made(..) | Item::Bare);
         // Stop here for a plain load - Purpose: It never treats bytes as array data
         if self.plain { return Ok(()); }
         // Check a flexible data type whose state sets its element size - Purpose: joblib would use the new size
@@ -312,7 +331,11 @@ impl<'a> Machine<'a> {
             // Skip the comparison when a plain load cannot get this far - Purpose: It stopped at earlier array data
             if stopped { return Ok(()); }
             // Compare with a plain load - Purpose: Saved values are numbered differently there
-            return self.pickle_machine_compare(start, before);
+            self.pickle_machine_compare(start, before)?;
+            // Note that a plain load has ended by now - Purpose: It cannot pass the stop of the nested pickle
+            self.findings.plain_stopped = true;
+            // Report success - Purpose: Opcodes resume after the nested pickle
+            return Ok(());
         }
         // Find the element size - Purpose: Unknown types are refused
         let size = pickle_machine_element_size(&code).ok_or_else(|| pickle_machine_broken(self.at, "an array has an unsupported data type"))?;
@@ -347,12 +370,14 @@ impl<'a> Machine<'a> {
         // Prepare separate results - Purpose: Only used for the comparison
         let mut seen = Findings::default();
         // Copy the outer state - Purpose: A plain load keeps the stack and saved values
-        let mut machine = Machine { bytes: self.bytes, at: start, stack: self.stack.clone(), memory: self.memory.clone(), member: self.member, findings: &mut seen, plain: true, frame_end: 0 };
+        let mut machine = Machine { bytes: self.bytes, at: start, stack: self.stack.clone(), memory: self.memory.clone(), member: self.member, findings: &mut seen, plain: true, frame_end: 0, altered: self.altered };
         // Loop block: until stop or a fault, apply each opcode - Purpose: A plain load imports everything before either
         while let Ok(opcode) = machine.pickle_machine_take(1).map(|raw| raw[0]) {
             // Stop at the end of the plain load or at the first fault - Purpose: Nothing after is read
             if opcode == b'.' || machine.pickle_machine_step(opcode, machine.at - 1, 0).is_err() { break; }
         }
+        // Refuse when this tool's own size limit could have ended the comparison - Purpose: Python has no such limit and would go on
+        if machine.stack.len() >= ITEM_LIMIT || machine.memory.len() >= ITEM_LIMIT { return Err(pickle_machine_broken(start, "an object array is too large to compare")); }
         // Collect the imports of the joblib reading - Purpose: These are already reported
         let known: std::collections::HashSet<(&str, &str, u64)> = self.findings.references[before..].iter().map(|r| (r.module.as_str(), r.name.as_str(), r.offset)).collect();
         // Refuse an import only the plain load makes - Purpose: It would be hidden
@@ -425,8 +450,8 @@ impl<'a> Machine<'a> {
                 // Keep plain text only - Purpose: A backslash means an escape that is not decoded here
                 if line.contains(&b'\\') { self.pickle_machine_push(Item::Other)?; } else { self.pickle_machine_text(&line[1..line.len() - 1])?; }
             }
-            // Unicode line - Purpose: Escaped text is not guessed
-            b'V' => { let line = self.pickle_machine_line()?; if line.contains(&b'\\') { self.pickle_machine_push(Item::Other)?; } else { self.pickle_machine_text(line)?; } }
+            // Unicode line - Purpose: Escaped text and bytes that Python reads another way are not guessed
+            b'V' => { let line = self.pickle_machine_line()?; if line.contains(&b'\\') || !line.is_ascii() { self.pickle_machine_push(Item::Other)?; } else { self.pickle_machine_text(line)?; } }
             // Short texts - Purpose: One length byte
             b'U' | 0x8c => { let n = self.pickle_machine_number(1)?; let raw = self.pickle_machine_take(n)?; self.pickle_machine_text(raw)?; }
             // Texts with four byte lengths - Purpose: Longer texts
@@ -478,11 +503,11 @@ impl<'a> Machine<'a> {
             // Object from a group - Purpose: The class was imported earlier
             b'o' => { let group = self.pickle_machine_group()?; let item = match group.first() { Some(Item::Global(m, n)) => Item::Made(m.clone(), n.clone(), None), Some(_) => Item::Other, None => return Err(pickle_machine_broken(offset, "an object has no class")) }; self.pickle_machine_push(item)?; }
             // Import from the stack - Purpose: Text operands, otherwise unresolved
-            0x93 => { let name = self.pickle_machine_pop()?; let module = self.pickle_machine_pop()?; let item = match (module, name) { (Item::Text(m), Item::Text(n)) => { self.pickle_machine_record(&m, &n, "STACK_GLOBAL", offset)?; Item::Global(m, n) } _ => { self.pickle_machine_record("", "", "STACK_GLOBAL", offset)?; Item::Other } }; self.pickle_machine_push(item)?; }
+            0x93 => { let name = self.pickle_machine_pop()?; let module = self.pickle_machine_pop()?; if self.plain && pickle_machine_never_module(&module) { return Err(pickle_machine_broken(offset, "a plain load stops here")); } let item = match (module, name) { (Item::Text(m), Item::Text(n)) => { self.pickle_machine_record(&m, &n, "STACK_GLOBAL", offset)?; Item::Global(m, n) } _ => { self.pickle_machine_record("", "", "STACK_GLOBAL", offset)?; Item::Other } }; self.pickle_machine_push(item)?; }
             // Extension registry imports - Purpose: Only a number names them
             0x82..=0x84 => { self.pickle_machine_take(match opcode { 0x82 => 1, 0x83 => 2, _ => 4 })?; self.pickle_machine_record("", "", "EXTENSION", offset)?; self.pickle_machine_push(Item::Other)?; }
             // Calls and new instances - Purpose: Never performed, only remembered
-            b'R' | 0x81 | 0x92 => { if opcode == 0x92 { self.pickle_machine_pop()?; } let arguments = self.pickle_machine_pop()?; let callable = self.pickle_machine_pop()?; let first = match &arguments { Item::Tuple(items, _) => match items.first() { Some(Item::Text(text)) => Some(text.clone()), _ => None }, _ => None }; let item = match callable { Item::Global(m, n) => Item::Made(m, n, first), _ => Item::Other }; self.pickle_machine_push(item)?; }
+            b'R' | 0x81 | 0x92 => { if opcode == 0x92 { self.pickle_machine_pop()?; } let arguments = self.pickle_machine_pop()?; let callable = self.pickle_machine_pop()?; let first = match &arguments { Item::Tuple(items, _) => match items.first() { Some(Item::Text(text)) => Some(text.clone()), _ => None }, _ => None }; let bare = opcode == 0x81 && !self.altered && matches!(&arguments, Item::Tuple(items, _) if items.is_empty()); let item = match callable { Item::Global(m, n) if bare && !pickle_machine_is_wrapper(&m, &n) => Item::Bare, Item::Global(m, n) => Item::Made(m, n, first), _ => Item::Other }; self.pickle_machine_push(item)?; }
             // Apply state - Purpose: joblib data may follow
             b'b' => self.pickle_machine_build(nesting)?,
             // Load by persistent identifier - Purpose: PyTorch storages
@@ -516,7 +541,7 @@ fn pickle_machine_element_size(code: &str) -> Option<u64> {
 // Define a function called pickle_machine_stream with the file, a position, a member, results and nesting allowance - Purpose: Read one pickle up to its stop opcode
 fn pickle_machine_stream(bytes: &[u8], at: &mut usize, member: &str, findings: &mut Findings, nesting: u8) -> Outcome<()> {
     // Create the machine - Purpose: Each pickle has its own stack and memory
-    let mut machine = Machine { bytes, at: *at, stack: Vec::new(), memory: Default::default(), member, findings, plain: false, frame_end: 0 };
+    let mut machine = Machine { bytes, at: *at, stack: Vec::new(), memory: Default::default(), member, findings, plain: false, frame_end: 0, altered: false };
     // Loop block: until stop, apply each opcode - Purpose: There are no jumps, so every import is seen
     loop {
         // Remember the opcode position - Purpose: For messages and findings
