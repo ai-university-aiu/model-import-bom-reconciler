@@ -610,7 +610,13 @@ fn pickle_machine_stream(bytes: &[u8], at: &mut usize, member: &str, findings: &
         // Read the opcode - Purpose: One byte
         let opcode = machine.pickle_machine_take(1)?[0];
         // Finish at stop - Purpose: Exactly one value must remain
-        if opcode == b'.' { machine.pickle_machine_pop()?; if !machine.stack.is_empty() { return Err(pickle_machine_broken(offset, "values remain at the stop")); } break; }
+        if opcode == b'.' {
+            machine.pickle_machine_pop()?;
+            if !machine.stack.is_empty() { return Err(pickle_machine_broken(offset, "values remain at the stop")); }
+            // Require the last open frame to end exactly here - Purpose: joblib reads a whole frame as one block, so bytes a frame claims past the stop are never seen as opcodes by this reader, yet are still read into memory and can be real pickle instructions
+            if machine.frame_end > machine.at { return Err(pickle_machine_broken(offset, "a frame continues past where its pickle stops")); }
+            break;
+        }
         // Require the wrapper class to be used only as joblib uses it - Purpose: Any other use could build a wrapper unseen
         machine.pickle_machine_guard(opcode, offset)?;
         // Apply the opcode - Purpose: Update the state
