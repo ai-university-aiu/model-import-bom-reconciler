@@ -1,0 +1,66 @@
+{
+  "import_references": [
+    {
+      "member": "",
+      "module": "sklearn.linear_model._base",
+      "name": "LinearRegression",
+      "offset": 59,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "joblib.numpy_pickle",
+      "name": "NumpyArrayWrapper",
+      "offset": 193,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy",
+      "name": "ndarray",
+      "offset": 230,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy",
+      "name": "dtype",
+      "offset": 274,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy._core.multiarray",
+      "name": "_reconstruct",
+      "offset": 411,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy",
+      "name": "ndarray",
+      "offset": 431,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy",
+      "name": "dtype",
+      "offset": 462,
+      "opcode": "STACK_GLOBAL"
+    },
+    {
+      "member": "",
+      "module": "numpy._core.multiarray",
+      "name": "scalar",
+      "offset": 707,
+      "opcode": "STACK_GLOBAL"
+    }
+  ],
+  "members_not_examined": 0,
+  "members_read": [],
+  "schema_version": "1",
+  "skipped_array_bytes": 50,
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0"
+}

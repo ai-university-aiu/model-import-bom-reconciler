@@ -1,0 +1,165 @@
+Repository: model-import-bom-reconciler - Version 4 - 2026-12-24
+
+Version 4 lets the comparison with a plain load stop where Python stops, and refuses escaped or accented old-style Unicode lines as unresolved.
+
+Version 3 adds the checks that keep the joblib reading and the plain pickle reading from differing unseen.
+
+Version 2 adds the output guard, the ZIP directory check, and the handling of lines that are not readable text in protocol zero.
+
+PSEUDOCODE
+
+This document gives the algorithm of each part in English Readable Code (ERC), which expresses logic as structured English sentences that can be mechanically translated into code.
+
+It is a stand-alone specification, so it carries no Purpose clauses and no programming-language code.
+
+THE COMMAND DISPATCHER
+
+Define a function called command_line_execute with parameter arguments that performs the following operations:
+
+If arguments cannot be parsed, then return exit code two to the calling function.
+
+If the output location is one of the input locations, then return exit code two to the calling function.
+
+Call the function storage_read_limited with parameters model_location and maximum_model_bytes and store the result in model_bytes.
+
+Call the function model_reader_read_imports with parameter model_bytes and store the result in scan_result.
+
+If the command name is equal to list_imports, then write scan_result and return exit code zero to the calling function.
+
+If neither or both of lock_location and bom_location are given, then return exit code two to the calling function.
+
+Read the pin file and store the result of the function pin_sources_parse in pins.
+
+Call the function reconciliation_check with parameters scan_result, pins and mapping and store the result in check_report.
+
+Write check_report.
+
+If check_report has no uncovered references, then return exit code zero to the calling function.
+
+Return exit code one to the calling function.
+
+End the function definition.
+
+READING THE CONTAINER
+
+Define a function called model_reader_read_imports with parameter model_bytes that performs the following operations:
+
+If model_bytes is empty, then return an unreadable input error to the calling function.
+
+If model_bytes starts with a ZIP signature, then call the function zip_container_members, and for each member whose name ends with .pkl or .pickle, call the function pickle_machine_read_stream on the member.
+
+If the ZIP directory does not end exactly where the end record begins, then return an unreadable input error to the calling function.
+
+Count every other member as not examined.
+
+If the ZIP holds no such member, then return an unreadable input error to the calling function.
+
+If model_bytes starts with a known compression signature, then return an unreadable input error to the calling function.
+
+Otherwise, call the function pickle_machine_read_stream with parameter model_bytes.
+
+Return the collected references to the calling function.
+
+End the function definition.
+
+THE SYMBOLIC PICKLE MACHINE
+
+Define a function called pickle_machine_read_stream with parameter bytes that performs the following operations:
+
+While bytes remain, perform the following operations:
+
+Create an empty stack and an empty memory of saved values.
+
+While the STOP opcode has not been read, read one opcode and apply its effect to the stack without calling anything.
+
+If the opcode is GLOBAL or INST, then record the module and name written after the opcode.
+
+If an operand line is not readable text, then keep a placeholder value, except that a module name or a number that is not readable returns an unreadable input error.
+
+If an old-style Unicode line holds a backslash or a byte outside plain letters and signs, then keep a placeholder value.
+
+If the opcode makes an object with no arguments from an imported class that is not the joblib array wrapper, and no state has been set on a class or an unknown value, then remember the object as bare.
+
+If reading as a plain load would, the opcode is STACK_GLOBAL, and the module operand is a number, the empty value, a tuple, a dictionary, a bare object, or the array wrapper class or object, then stop that reading.
+
+If the opcode is STACK_GLOBAL and the two values on top of the stack are text, then record them.
+
+Else if the opcode is STACK_GLOBAL, then record an unresolved reference.
+
+If the opcode is an extension code, then record an unresolved reference.
+
+If the joblib array wrapper class is on the stack and the opcode does anything other than save it, give it an empty tuple, or make it, then return an unreadable input error to the calling function.
+
+If the opcode is BUILD and the object is a joblib array wrapper, then perform the following actions:
+
+If the current position is inside an open frame, then return an unreadable input error to the calling function.
+
+If the array holds objects, then read the inner pickle, and if a plain load could still be reading, then also read it with the outer saved values as a plain load would, and if that reading imports anything more or reaches the size limit, then return an unreadable input error to the calling function, else remember that the plain load has ended.
+
+Otherwise, skip the raw array bytes, and if the first skipped byte is a pickle opcode, then return an unreadable input error to the calling function.
+
+If the opcode is unknown, or the stack or memory does not hold what the opcode needs, then return an unreadable input error to the calling function.
+
+If more than the size limit of items is held, then return an unreadable input error to the calling function.
+
+When the STOP opcode is read, if the stack does not hold exactly one value, then return an unreadable input error to the calling function.
+
+Continue with the next pickle in the remaining bytes.
+
+End the function definition.
+
+READING PIN FILES
+
+Define a function called pin_sources_parse with parameters bytes and format that performs the following operations:
+
+If format is requirements, then join continued lines, drop comments and hash options, and for each requirement line record the name and, only when the single specifier is an exact one, the version.
+
+If a line starts with an option that includes another file, then add a warning.
+
+If a line cannot be understood, then return a schema error to the calling function.
+
+If format is poetry or uv, then read the text as TOML and record the name and version of each package.
+
+If format is cyclonedx, then refuse repeated keys, check that bomFormat is CycloneDX, and record every component, at any depth, that is from the Python Package Index or has no package address.
+
+Return the pins to the calling function.
+
+End the function definition.
+
+RECONCILIATION
+
+Define a function called reconciliation_check with parameters scan_result, pins and mapping that performs the following operations:
+
+For each reference in scan_result, perform the following operations:
+
+If the reference is unresolved, then add it as unresolved_import and skip to the next reference.
+
+If the module and name can import unnamed modules, then add it as dynamic_import.
+
+If the module is in the standard library or in the first party list, then skip to the next reference.
+
+If the module is __main__, then add it as main_module and skip to the next reference.
+
+Look up the longest dotted prefix of the module in the mapping.
+
+If nothing is found, then add it as unmapped_module and skip to the next reference.
+
+If any candidate distribution has a pin with an exact version, then record the reference as covered.
+
+Else if any candidate distribution is listed, then add it as not_pinned.
+
+Otherwise, add it as not_listed.
+
+Return the sorted report to the calling function.
+
+End the function definition.
+
+PLANNED TESTS
+
+• London School tests replace the storage adapter with a fake and check which calls are made.
+
+• Chicago School tests run the reader, the parsers and the reconciliation together on hand-made bytes.
+
+• Property tests feed random bytes to every parser and check that none crashes.
+
+• Conformance tests compare whole reports byte for byte.
