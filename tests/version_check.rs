@@ -106,3 +106,25 @@ fn a_second_member_with_no_recorded_version_is_still_reported() {
     let members: Vec<&str> = document["version_checks"].as_array().unwrap().iter().map(|c| c["member"].as_str().unwrap()).collect();
     assert_eq!(members, ["a.pkl", "b.pkl"], "{out}");
 }
+
+// Define a test called two_estimators_sharing_one_member_are_both_reported - Purpose: A sibling in the SAME member must not hide behind the one that did record a version
+#[test]
+fn two_estimators_sharing_one_member_are_both_reported() {
+    // Build a plain file holding two concatenated pickles, the same member name for both - Purpose: One records a version, the other never does
+    let model = [old_pickle("1.7.2"), b"csklearn.linear_model\nLogisticRegression\n.".to_vec()].concat();
+    // Run the check - Purpose: Both estimators must appear even though they share one member
+    let (code, out) = check("shared_member", &model, "requirements.txt", "scikit-learn==1.7.2\n", &[]);
+    // Require both findings - Purpose: The matching estimator never excuses silence about its sibling
+    assert_eq!((code, versions(&out)), (0, vec!["1.7.2 matches - model.pkl".to_string(), "- not_checked no_recorded_version model.pkl".to_string()]), "{out}");
+}
+
+// Define a test called two_estimators_sharing_one_member_with_the_same_version_are_not_doubled - Purpose: Agreement between siblings must not be mistaken for one of them missing
+#[test]
+fn two_estimators_sharing_one_member_with_the_same_version_are_not_doubled() {
+    // Build a plain file holding two concatenated pickles that both record the same version - Purpose: Neither is missing anything
+    let model = [old_pickle("1.7.2"), b"csklearn.linear_model\nLogisticRegression\n)R(dV_sklearn_version\nV1.7.2\nsb.".to_vec()].concat();
+    // Run the check - Purpose: One matching entry only, no spurious placeholder
+    let (code, out) = check("shared_member_agree", &model, "requirements.txt", "scikit-learn==1.7.2\n", &[]);
+    // Require exactly one entry - Purpose: Two estimators that agree are not two findings
+    assert_eq!((code, versions(&out)), (0, vec!["1.7.2 matches - model.pkl".to_string()]), "{out}");
+}

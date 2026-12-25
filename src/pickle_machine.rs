@@ -105,6 +105,8 @@ pub struct Findings {
     pub copied_items: usize,
     // The distinct scikit-learn versions by container member, absent when unreadable - Purpose: Compared with the pins
     pub recorded_versions: std::collections::BTreeSet<(String, Option<String>)>,
+    // How many separate estimators recorded a version, by container member - Purpose: Tell two estimators that agree apart from one estimator that never recorded anything, even when a sibling in the same member did
+    pub version_event_counts: std::collections::BTreeMap<String, usize>,
 }
 
 // Define a function called pickle_machine_broken with a position - Purpose: One message shape for every fault
@@ -292,8 +294,10 @@ impl<'a> Machine<'a> {
         for pair in pairs.chunks(2).filter(|pair| matches!(&pair[0], Item::Text(key) if &**key == VERSION_KEY)) {
             // Read the value when it is plain text - Purpose: Anything else is reported as unreadable
             let version = match &pair[1] { Item::Text(text) => Some(text.to_string()), _ => None };
-            // Keep it once per member - Purpose: Every estimator repeats it
+            // Keep the distinct value once per member - Purpose: Every estimator repeats it
             self.findings.recorded_versions.insert((self.member.to_string(), version));
+            // Count this one estimator's own recording - Purpose: A sibling estimator with nothing recorded must not hide behind this one
+            *self.findings.version_event_counts.entry(self.member.to_string()).or_insert(0) += 1;
             // Refuse a runaway list - Purpose: Protect memory
             if self.findings.recorded_versions.len() > VERSION_LIMIT { return Err(pickle_machine_broken(self.at, "too many recorded versions")); }
         }

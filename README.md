@@ -85,18 +85,18 @@ No real cloud was contacted. `STORAGE_EMULATOR_HOST` is for local emulators only
 
 ## Tests
 
-`cargo test` runs 43 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 47 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
+`cargo test` runs 45 tests. `EMULATOR_TESTS=1 cargo test --all-features` runs 49 and needs moto on port 5001, fake-gcs-server on 4443 and Azurite on 10000.
 
 ## Documents
 
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what it is, what it is not, and the prior-art record |
-| [Specification](docs/2_Specification_v9.txt) | requirements |
+| [Specification](docs/2_Specification_v10.txt) | requirements |
 | [Pseudocode](docs/3_Pseudocode_v8.txt) | algorithms in English Readable Code |
 | [Architecture](docs/4_Architecture_v2.txt) | the parts |
-| [Refinement](docs/5_Refinement_v9.txt) | test record and risks |
-| [Completion](docs/6_Completion_v9.txt) | honest status |
+| [Refinement](docs/5_Refinement_v10.txt) | test record and risks |
+| [Completion](docs/6_Completion_v10.txt) | honest status |
 | [Demonstration](docs/7_Demonstration_v3.txt) | how to show it |
 | [Paper](paper/model_import_bom_reconciler_paper_v7.txt) | the announcing paper |
 
