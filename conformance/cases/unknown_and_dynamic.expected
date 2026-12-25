@@ -45,5 +45,6 @@
       "reason": "unmapped_module"
     }
   ],
+  "version_checks": [],
   "warnings": []
 }

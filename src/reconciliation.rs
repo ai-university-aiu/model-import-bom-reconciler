@@ -45,6 +45,24 @@ pub struct Uncovered {
     pub offset: u64,
 }
 
+// Allow JSON output and printing - Purpose: Part of the report
+#[derive(Debug, Serialize)]
+// Define the record called VersionCheck - Purpose: One recorded scikit-learn version against the pins
+pub struct VersionCheck {
+    // The distribution - Purpose: Only scikit-learn is checked
+    pub distribution: &'static str,
+    // The container member - Purpose: Empty for a plain file
+    pub member: String,
+    // The version the file records, absent when none can be read - Purpose: What saved the estimator
+    pub recorded_version: Option<String>,
+    // The exact pinned versions - Purpose: What would be installed
+    pub pinned_versions: Vec<String>,
+    // matches, version_differs or not_checked - Purpose: The verdict
+    pub result: &'static str,
+    // Why nothing was compared - Purpose: Absent when a comparison was made
+    pub not_checked_reason: Option<&'static str>,
+}
+
 // Allow JSON output and printing - Purpose: The counts
 #[derive(Debug, Default, Serialize)]
 // Define the record called Summary - Purpose: Counts of distinct references
@@ -71,6 +89,17 @@ pub struct Report {
     pub covered: Vec<Covered>,
     // Uncovered references - Purpose: Sorted
     pub uncovered_references: Vec<Uncovered>,
+    // Recorded scikit-learn versions - Purpose: Sorted by member and version
+    pub version_checks: Vec<VersionCheck>,
+}
+
+// Implement the report - Purpose: One rule for the verdict
+impl Report {
+    // Define a function called report_status - Purpose: The status word, also the source of the exit code
+    pub fn report_status(&self) -> &'static str {
+        // Name coverage first, then versions - Purpose: A missing pin is the larger fault
+        if !self.uncovered_references.is_empty() { "uncovered" } else if self.version_checks.iter().any(|c| c.result == "version_differs") { "version_differs" } else { "covered" }
+    }
 }
 
 // Define a function called reconciliation_is_dynamic with a module and a name - Purpose: Recognize calls that can import what the file does not name
@@ -92,6 +121,52 @@ fn reconciliation_is_dynamic(module: &str, name: &str) -> bool {
         // Submodules of the import system - Purpose: Same rule
         _ => module.starts_with("importlib."),
     }
+}
+
+// Define a function called reconciliation_comparable with a version and a flag - Purpose: One spelling for versions that name the same release
+fn reconciliation_comparable(version: &str, keep_local: bool) -> String {
+    // Lower the case and drop a leading letter v - Purpose: Both spellings are allowed
+    let text = version.to_ascii_lowercase();
+    // Take the text without the letter - Purpose: It carries no meaning
+    let text = text.strip_prefix('v').unwrap_or(&text);
+    // Drop the local label when asked - Purpose: A pin without one accepts any
+    let text = if keep_local { text } else { text.split('+').next().unwrap_or("") };
+    // Find where the release numbers end - Purpose: Suffixes such as rc1 stay as written
+    let end = text.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(text.len());
+    // Split off the numbers and remove a dot that belongs to the suffix - Purpose: As in 1.8.dev0
+    let (mut release, suffix) = (text[..end].trim_end_matches('.'), text[end..].trim_start_matches('.'));
+    // Loop block: while the release ends in zero, shorten it - Purpose: 1.7 and 1.7.0 are one release
+    while let Some(shorter) = release.strip_suffix(".0") { release = shorter; }
+    // Join the parts - Purpose: Ready to compare
+    format!("{release}|{suffix}")
+}
+
+// Define a function called reconciliation_versions with a scan and pins - Purpose: Compare each recorded scikit-learn version with the exact pins
+fn reconciliation_versions(scan: &ModelScan, pins: &PinList) -> Vec<VersionCheck> {
+    // Gather the exact scikit-learn pins - Purpose: Ranges and wildcards have no version here
+    let pinned: BTreeSet<&str> = pins.pins.iter().filter(|p| p.distribution == "scikit-learn").filter_map(|p| p.version.as_deref()).collect();
+    // Start with what the file records - Purpose: Each is checked on its own
+    let mut recorded = scan.recorded_versions.clone();
+    // Note an estimator file that records nothing - Purpose: Never pass silently
+    if recorded.is_empty() && let Some(reference) = scan.references.iter().find(|r| r.module == "sklearn" || r.module.starts_with("sklearn.")) { recorded.push((reference.member.clone(), None)); }
+    // Remember whether the file records any version - Purpose: It separates absent from unreadable
+    let any = !scan.recorded_versions.is_empty();
+    // Judge each one - Purpose: One entry per member and version
+    recorded.into_iter().map(|(member, version)| {
+        // Choose the verdict - Purpose: Compare only when both sides have a version
+        let (result, not_checked_reason) = match &version {
+            // Nothing to read - Purpose: Say which way
+            None => ("not_checked", Some(if any { "unreadable_version" } else { "no_recorded_version" })),
+            // No exact pin - Purpose: Coverage reports that separately
+            Some(_) if pinned.is_empty() => ("not_checked", Some("no_exact_pin")),
+            // The same release as one pin - Purpose: A lock may hold several
+            Some(saved) if pinned.iter().any(|pin| reconciliation_comparable(pin, pin.contains('+')) == reconciliation_comparable(saved, pin.contains('+'))) => ("matches", None),
+            // Otherwise - Purpose: The finding
+            Some(_) => ("version_differs", None),
+        };
+        // Return the entry - Purpose: With every pinned version
+        VersionCheck { distribution: "scikit-learn", member, recorded_version: version, pinned_versions: pinned.iter().map(|v| v.to_string()).collect(), result, not_checked_reason }
+    }).collect()
 }
 
 // Define a function called reconciliation_check with a scan, pins and a table - Purpose: Join every distinct reference to the pins
@@ -137,5 +212,5 @@ pub fn reconciliation_check(scan: &ModelScan, pins: &PinList, table: &MappingTab
     // Finish the counts - Purpose: After sorting every reference
     (summary.covered, summary.uncovered) = (covered.len(), uncovered.len());
     // Return the report - Purpose: Done
-    Report { summary, covered, uncovered_references: uncovered }
+    Report { summary, covered, uncovered_references: uncovered, version_checks: reconciliation_versions(scan, pins) }
 }

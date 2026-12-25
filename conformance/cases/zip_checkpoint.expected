@@ -29,5 +29,6 @@
   "tool": "model_import_bom_reconciler",
   "tool_version": "0.1.0",
   "uncovered_references": [],
+  "version_checks": [],
   "warnings": []
 }

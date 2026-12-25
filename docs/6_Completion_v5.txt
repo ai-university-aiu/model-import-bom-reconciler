@@ -1,0 +1,85 @@
+Repository: model-import-bom-reconciler - Version 5 - 2026-12-24
+
+Version 5 records the recorded scikit-learn version check and the new test figures.
+
+Version 4 records that real joblib files with a text array first are now read, and the new measured figures.
+
+COMPLETION
+
+Version 0.1.0 is built.
+
+The figures below were measured on one Linux computer with rustc 1.96.0.
+
+MEASURED RESULTS
+
+• cargo test, default build: 31 tests, all pass.
+
+• EMULATOR_TESTS=1 cargo test with all features: 35 tests, all pass.
+
+• Without EMULATOR_TESTS=1 the three emulator tests return at once with a skip note, so they prove nothing in that run.
+
+• Of the tests, four are property tests of 3000 random cases each, and one runs 19 byte-exact conformance cases.
+
+• The expected output of each conformance case was recorded from the program and then checked against the intended verdict.
+
+• cargo clippy on all targets, with and without all features: zero warnings.
+
+• Comment check: the lines added for the version check were checked for the comment above each code line, and the whole-repository count was not measured again.
+
+• Forty-eight harmless files, never loaded: 36 written by joblib 1.5.2 (protocols 2 to 5) and 12 small scikit-learn 1.10.0 models written by joblib 1.6.0 (protocols 4 and 5). Thirty-two were read and 16 refused.
+
+• Of the 16 refused: 12 were protocol 2 or 3 files with a text array first or alone, two were protocol 4 and 5 dictionaries whose first key is followed by a text array, and two were decision trees, which hold a structured array.
+
+• Four model files already on the computer that record a scikit-learn version, read as copies and never loaded: one pickle and three joblib files, all recording 1.10.0. Each was reported as matching a 1.10 pin and as differing from another pin.
+
+PLATFORMS
+
+• Open source, local files: tested on Linux.
+
+• Amazon: reading and writing tested against the moto emulator only.
+
+• Microsoft Azure: reading and writing tested against the blob endpoint of the Azurite emulator only.
+
+• Google Cloud: reading tested against the fake-gcs-server emulator only. Writing is untested.
+
+• No real cloud was ever contacted.
+
+• macOS and Windows: untested.
+
+KNOWN LIMITS
+
+• Only scikit-learn's recorded version is checked, and nothing is claimed about other libraries.
+
+• A file that is refused, such as a joblib file holding a decision tree or a compressed joblib file, gets no version check.
+
+• Files in the skops format are not read.
+
+• A joblib file is refused with exit code 3 when a plain pickle load could go on reading inside the skipped array bytes, when array data begins inside a frame, or when the array wrapper, its state or its data type is reached or changed in an unusual way.
+
+• A plain pickle load ends at or before the stop of the first object array, so only that array is compared with it.
+
+• In that comparison a plain load is known to stop, importing nothing, when the module name it would import is a number, the empty value, a tuple, a dictionary, the joblib array wrapper class or object, or an object made with no arguments from an imported class whose state was never set.
+
+• The last of those rests on one assumption: no installed class, made with no arguments, gives back a non-empty text.
+
+• A joblib file in which a plain load would import something that joblib does not is still refused with exit code 3; this includes some real files, such as a dictionary whose first key is followed by a text array, and many files of protocols 2 and 3 whose text array comes first.
+
+• Calls in the standard library that run code, other than those on the fixed list, are not reported, because this tool is not a safety scanner.
+
+NOT BUILT
+
+• Compressed joblib files, the old non-ZIP PyTorch format, ONNX, safetensors, GGUF and Keras files.
+
+• Code inside TorchScript archives and ZIP members not named .pkl or .pickle.
+
+• A REST service and libraries for other languages.
+
+• No release, tag or package publication was made.
+
+NOT TESTED
+
+• No real XGBoost or PyTorch model file, and no model from a third party, was tried.
+
+• Files made by Python 2 were not tried.
+
+• Very large model files were not timed.

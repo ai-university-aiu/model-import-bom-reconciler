@@ -1,4 +1,5 @@
 status: uncovered
 references: 3, covered: 1, standard library: 1, first party: 0, uncovered: 1
 uncovered: sklearn.tree._classes DecisionTreeClassifier (not_pinned) scikit-learn
+version not checked: scikit-learn recorded none (no_recorded_version), in inputs/tree_model.pkl
 checked the declared file only

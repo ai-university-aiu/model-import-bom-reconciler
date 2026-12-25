@@ -1,0 +1,44 @@
+{
+  "checked_declared_file_only": true,
+  "covered": [
+    {
+      "distribution": "scikit-learn",
+      "markers": [],
+      "module": "sklearn.linear_model._logistic",
+      "name": "LogisticRegression",
+      "versions": [
+        "1.7.2"
+      ]
+    }
+  ],
+  "members_not_examined": 0,
+  "members_read": [],
+  "pin_source_format": "requirements",
+  "schema_version": "1",
+  "skipped_array_bytes": 0,
+  "status": "covered",
+  "summary": {
+    "covered": 1,
+    "first_party": 0,
+    "references": 1,
+    "standard_library": 0,
+    "uncovered": 0
+  },
+  "tool": "model_import_bom_reconciler",
+  "tool_version": "0.1.0",
+  "uncovered_references": [],
+  "version_checks": [
+    {
+      "distribution": "scikit-learn",
+      "file": "inputs/sklearn_1_7_2.pkl",
+      "member": "",
+      "not_checked_reason": null,
+      "pinned_versions": [
+        "1.7.2"
+      ],
+      "recorded_version": "1.7.2",
+      "result": "matches"
+    }
+  ],
+  "warnings": []
+}
